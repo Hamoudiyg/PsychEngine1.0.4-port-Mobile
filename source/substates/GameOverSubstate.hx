@@ -28,9 +28,12 @@ class GameOverSubstate extends MusicBeatSubstate
 	public static var deathDelay:Float = 0;
 
 	public static var instance:GameOverSubstate;
+
+	var _mobileAccept:Bool = false; // <-- ADDED
+
 	public function new(?playStateBoyfriend:Character = null)
 	{
-		if(playStateBoyfriend != null && playStateBoyfriend.curCharacter == characterName) //Avoids spawning a second boyfriend cuz animate atlas is laggy
+		if(playStateBoyfriend != null && playStateBoyfriend.curCharacter == characterName)
 		{
 			this.boyfriend = playStateBoyfriend;
 		}
@@ -146,8 +149,8 @@ class GameOverSubstate extends MusicBeatSubstate
 
 		#if mobile
 		// Tap anywhere on the screen to retry
-		if (MobileMenuInput.anyTap()) {
-			controls.ACCEPT = true;
+		if (!isEnding && MobileMenuInput.anyTap()) {
+			_mobileAccept = true;
 		}
 		#end
 
@@ -165,8 +168,9 @@ class GameOverSubstate extends MusicBeatSubstate
 
 		if(!isEnding)
 		{
-			if (controls.ACCEPT)
+			if (controls.ACCEPT || _mobileAccept)
 			{
+				_mobileAccept = false; // <-- RESET
 				endBullshit();
 			}
 			else if (controls.BACK)
@@ -195,7 +199,6 @@ class GameOverSubstate extends MusicBeatSubstate
 						coolStartDeath(0.2);
 						
 						var exclude:Array<Int> = [];
-						//if(!ClientPrefs.cursing) exclude = [1, 3, 8, 13, 17, 21];
 	
 						FlxG.sound.play(Paths.sound('jeffGameover/jeffGameover-' + FlxG.random.int(1, 25, exclude)), 1, false, null, true, function() {
 							if(!isEnding)

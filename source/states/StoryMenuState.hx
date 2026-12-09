@@ -216,11 +216,10 @@ class StoryMenuState extends MusicBeatState
 
 		#if mobile
 		if (!movedBack && !selectedWeek) {
-			// Direct tap on weeks
 			var tappedIndex = MobileMenuInput.tapIndex(grpWeekText.members);
 			if (tappedIndex != -1) {
 				if (tappedIndex != curWeek) {
-					changeWeek(tappedIndex - curWeek);
+					changeWeek(Std.int(tappedIndex) - curWeek);
 					FlxG.sound.play(Paths.sound('scrollMenu'));
 					changeDifficulty();
 				} else {
@@ -228,9 +227,8 @@ class StoryMenuState extends MusicBeatState
 				}
 			}
 
-			// Tap on difficulty arrows
 			if (MobileMenuInput.anyTap()) {
-				var list = FlxG.touches.list;
+				var list:Array<flixel.input.touch.FlxTouch> = FlxG.touches.list;
 				if (list != null) {
 					for (touch in list) {
 						if (touch == null || !touch.justPressed) continue;

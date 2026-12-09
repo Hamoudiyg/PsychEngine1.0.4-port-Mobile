@@ -8,22 +8,12 @@ import flixel.group.FlxGroup;
 import flixel.input.keyboard.FlxKey;
 import flixel.input.touch.FlxTouch;
 
-/**
- * Lightweight A / B / D-Pad overlay for menus and substates.
- *
- * It only dispatches normal keyboard keys (ENTER / ESCAPE / arrows), so every
- * existing menu keeps working untouched: `controls.ACCEPT`, `controls.BACK`,
- * `controls.UI_UP_P`... all react exactly as if the player used a keyboard.
- *
- * Direct tapping on menu entries is handled separately by `tapIndex()` which
- * every menu calls with its own sprites; both ways of navigating coexist.
- */
 class MobileMenuInput extends FlxGroup
 {
 	public static var instance:MobileMenuInput = null;
 
 	public var buttons:Array<TouchButton> = [];
-	public var camera:FlxCamera;
+	// حذف camera (موجود في FlxBasic)
 	public var parentState:FlxState = null;
 
 	var screenW:Float = 0;
@@ -38,10 +28,6 @@ class MobileMenuInput extends FlxGroup
 		build();
 	}
 
-	// ------------------------------------------------------------------
-	// Attach / detach
-	// ------------------------------------------------------------------
-
 	public static function attach(state:FlxState, ?camera:FlxCamera):MobileMenuInput
 	{
 		if (!MobileConfig.showMenuButtons()) return null;
@@ -54,7 +40,6 @@ class MobileMenuInput extends FlxGroup
 		menu.parentState = state;
 		instance = menu;
 
-		// Inserted last so the overlay is drawn on top of the state's content.
 		state.insert(state.members.length, menu);
 		return menu;
 	}
@@ -80,16 +65,12 @@ class MobileMenuInput extends FlxGroup
 		}
 	}
 
-	// ------------------------------------------------------------------
-	// Building
-	// ------------------------------------------------------------------
-
 	function build():Void
 	{
 		var margin:Float = Math.round(screenH * 0.018);
 		if (margin < 8) margin = 8;
 
-		var cell:Float = Math.round(screenH * 0.095); // 68 at 720
+		var cell:Float = Math.round(screenH * 0.095);
 		if (cell < 44) cell = 44;
 		if (cell > 88) cell = 88;
 
@@ -104,7 +85,7 @@ class MobileMenuInput extends FlxGroup
 		addButton('dpad_right', FlxKey.RIGHT, originX + (cell + gap) * 2, originY + cell + gap, cell, 'dpad_right');
 		addButton('dpad_down', FlxKey.DOWN, originX + cell + gap, originY + (cell + gap) * 2, cell, 'dpad_down');
 
-		var action:Float = Math.round(cell * 1.15); // 78 at 720
+		var action:Float = Math.round(cell * 1.15);
 		var actionY:Float = screenH - margin - action;
 		addButton('menu_b', FlxKey.ESCAPE, screenW - margin - action * 2 - gap, actionY, action, 'back');
 		addButton('menu_a', FlxKey.ENTER, screenW - margin - action, actionY, action, 'ok');
@@ -122,15 +103,8 @@ class MobileMenuInput extends FlxGroup
 		if (button.label != null) add(button.label);
 	}
 
-	// ------------------------------------------------------------------
-	// Touch queries used by the menus
-	// ------------------------------------------------------------------
-
-	/**
-	 * Returns the index of the sprite the player just tapped, or -1.
-	 * Taps that hit one of the overlay buttons are ignored.
-	 */
-	public static function tapIndex(sprites:Array<FlxBasic>, ?camera:FlxCamera):Int
+	// tapIndex now accepts Array<Dynamic> to work with any FlxBasic subclass
+	public static function tapIndex(sprites:Array<Dynamic>, ?camera:FlxCamera):Int
 	{
 		if (sprites == null || sprites.length == 0) return -1;
 
@@ -145,15 +119,16 @@ class MobileMenuInput extends FlxGroup
 
 			for (i in 0...sprites.length)
 			{
-				var sprite:FlxBasic = sprites[i];
-				if (sprite != null && sprite.exists && sprite.visible && touch.overlaps(sprite, cam))
+				var sprite:Dynamic = sprites[i];
+				if (sprite == null) continue;
+				var basic:FlxBasic = cast sprite;
+				if (basic.exists && basic.visible && touch.overlaps(cast sprite, cam))
 					return i;
 			}
 		}
 		return -1;
 	}
 
-	/** True when the player tapped anywhere that is not one of the overlay buttons. */
 	public static function anyTap():Bool
 	{
 		var list:Array<FlxTouch> = FlxG.touches.list;
@@ -178,10 +153,6 @@ class MobileMenuInput extends FlxGroup
 			if (button.containsTouch(touch)) return true;
 		return false;
 	}
-
-	// ------------------------------------------------------------------
-	// Runtime
-	// ------------------------------------------------------------------
 
 	override public function update(elapsed:Float):Void
 	{

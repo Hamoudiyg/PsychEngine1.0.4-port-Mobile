@@ -134,7 +134,7 @@ class StorageUtil
 		createDirectory(externalDirectory);
 		createDirectory(join(MODS_FOLDER));
 		createDirectory(join(ASSETS_FOLDER));
-		createDefaultModsList();
+		ensureDefaultModsList();
 
 		trace('[StorageUtil] Storage ready at "$externalDirectory" (external: $usingExternalStorage)');
 	}

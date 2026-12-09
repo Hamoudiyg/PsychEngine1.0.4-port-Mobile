@@ -34,11 +34,13 @@ class PauseSubState extends MusicBeatSubstate
 
 	public static var songName:String = null;
 
+	var _mobileAccept:Bool = false; // <-- ADDED
+
 	override function create()
 	{
 		#if mobile MobileMenuInput.attach(this); #end
 
-		if(Difficulty.list.length < 2) menuItemsOG.remove('Change Difficulty'); //No need to change difficulty if there is only one!
+		if(Difficulty.list.length < 2) menuItemsOG.remove('Change Difficulty');
 		if(PlayState.chartingMode)
 		{
 			menuItemsOG.insert(2, 'Leave Charting Mode');
@@ -168,12 +170,12 @@ class PauseSubState extends MusicBeatSubstate
 			pauseMusic.volume += 0.01 * elapsed;
 
 		#if mobile
-		var tappedIndex = MobileMenuInput.tapIndex(grpMenuShit.members);
+		var tappedIndex:Int = MobileMenuInput.tapIndex(grpMenuShit.members);
 		if (tappedIndex != -1) {
 			if (tappedIndex != curSelected) {
-				changeSelection(tappedIndex - curSelected);
+				changeSelection(Std.int(tappedIndex) - curSelected);
 			} else {
-				controls.ACCEPT = true;
+				_mobileAccept = true;
 			}
 		}
 		#end
@@ -235,8 +237,10 @@ class PauseSubState extends MusicBeatSubstate
 				}
 		}
 
-		if (controls.ACCEPT && (cantUnpause <= 0 || !controls.controllerMode))
+		if ((controls.ACCEPT || _mobileAccept) && (cantUnpause <= 0 || !controls.controllerMode))
 		{
+			_mobileAccept = false; // <-- RESET
+
 			if (menuItems == difficultyChoices)
 			{
 				var songLowercase:String = Paths.formatToSongPath(PlayState.SONG.song);
@@ -259,7 +263,7 @@ class PauseSubState extends MusicBeatSubstate
 					trace('ERROR! ${e.message}');
 	
 					var errorStr:String = e.message;
-					if(errorStr.startsWith('[lime.utils.Assets] ERROR:')) errorStr = 'Missing file: ' + errorStr.substring(errorStr.indexOf(songLowercase), errorStr.length-1); //Missing chart
+					if(errorStr.startsWith('[lime.utils.Assets] ERROR:')) errorStr = 'Missing file: ' + errorStr.substring(errorStr.indexOf(songLowercase), errorStr.length-1);
 					else errorStr += '\n\n' + e.stack;
 
 					missingText.text = 'ERROR WHILE LOADING CHART:\n$errorStr';
@@ -321,7 +325,7 @@ class PauseSubState extends MusicBeatSubstate
 					PlayState.instance.botplayTxt.alpha = 1;
 					PlayState.instance.botplaySine = 0;
 				case 'Options':
-					PlayState.instance.paused = true; // For lua
+					PlayState.instance.paused = true;
 					PlayState.instance.vocals.volume = 0;
 					PlayState.instance.canResync = false;
 					MusicBeatState.switchState(new OptionsState());
@@ -366,7 +370,7 @@ class PauseSubState extends MusicBeatSubstate
 
 	public static function restartSong(noTrans:Bool = false)
 	{
-		PlayState.instance.paused = true; // For lua
+		PlayState.instance.paused = true;
 		FlxG.sound.music.volume = 0;
 		PlayState.instance.vocals.volume = 0;
 

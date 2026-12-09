@@ -97,10 +97,10 @@ class OptionsState extends MusicBeatState
 		super.update(elapsed);
 
 		#if mobile
-		var tappedIndex = MobileMenuInput.tapIndex(grpOptions.members);
+		var tappedIndex:Int = MobileMenuInput.tapIndex(grpOptions.members);
 		if (tappedIndex != -1) {
 			if (tappedIndex != curSelected) {
-				changeSelection(tappedIndex - curSelected);
+				changeSelection(Std.int(tappedIndex) - curSelected);
 			} else {
 				openSelectedSubstate(options[curSelected]);
 			}
