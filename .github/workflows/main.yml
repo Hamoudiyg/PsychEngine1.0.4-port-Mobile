@@ -13,8 +13,8 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_NDK_VERSION: 25.2.9519653
-      ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/25.2.9519653
+      ANDROID_NDK_VERSION: 30.0.16248370
+      ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/30.0.16248370
 
     steps:
       - uses: actions/checkout@v4.1.7
@@ -53,7 +53,7 @@ jobs:
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "ndk;25.2.9519653"
+            "ndk;30.0.16248370"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
 
       - uses: krdlab/setup-haxe@master
@@ -69,9 +69,14 @@ jobs:
           chmod +x ./setup/unix.sh
           sh ./setup/unix.sh
 
-      # ⭐ ADDED: Use Git version of hxcpp to fix NDK 25 compatibility
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
+
+      # ⭐ ADDED: Rebuild the hxcpp CLI tool after installing from Git
+      - name: Rebuild hxcpp CLI tool
+        run: |
+          cd ~/haxelib/hxcpp/git/tools/hxcpp
+          haxe compile.hxml
 
       - name: Configure Lime for Android
         run: |
