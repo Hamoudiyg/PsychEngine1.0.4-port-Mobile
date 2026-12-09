@@ -154,7 +154,7 @@ jobs:
 
       - name: Install Haxelib
         run: |
-          haxelib setup C:/haxelib
+          haxelib setup C:\haxelib
           haxelib install hxcpp > /dev/null --quiet
           .\"setup/windows.bat"
         shell: cmd
@@ -163,9 +163,11 @@ jobs:
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
         shell: cmd
 
+      # ⭐ FIX: Use /d to change drive, and read haxelib path dynamically
       - name: Rebuild hxcpp CLI tool
         run: |
-          cd C:/haxelib/hxcpp/git/tools/hxcpp
+          for /f "tokens=*" %%a in ('haxelib config') do set HAXELIB_ROOT=%%a
+          cd /d "%HAXELIB_ROOT%\hxcpp\git\tools\hxcpp"
           haxe compile.hxml
         shell: cmd
 
