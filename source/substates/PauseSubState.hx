@@ -10,6 +10,10 @@ import states.StoryMenuState;
 import states.FreeplayState;
 import options.OptionsState;
 
+#if mobile
+import mobile.MobileMenuInput;
+#end
+
 class PauseSubState extends MusicBeatSubstate
 {
 	var grpMenuShit:FlxTypedGroup<Alphabet>;
@@ -32,6 +36,8 @@ class PauseSubState extends MusicBeatSubstate
 
 	override function create()
 	{
+		#if mobile MobileMenuInput.attach(this); #end
+
 		if(Difficulty.list.length < 2) menuItemsOG.remove('Change Difficulty'); //No need to change difficulty if there is only one!
 		if(PlayState.chartingMode)
 		{
@@ -160,6 +166,17 @@ class PauseSubState extends MusicBeatSubstate
 		cantUnpause -= elapsed;
 		if (pauseMusic.volume < 0.5)
 			pauseMusic.volume += 0.01 * elapsed;
+
+		#if mobile
+		var tappedIndex = MobileMenuInput.tapIndex(grpMenuShit.members);
+		if (tappedIndex != -1) {
+			if (tappedIndex != curSelected) {
+				changeSelection(tappedIndex - curSelected);
+			} else {
+				controls.ACCEPT = true;
+			}
+		}
+		#end
 
 		super.update(elapsed);
 

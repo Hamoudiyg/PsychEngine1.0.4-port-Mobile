@@ -6,6 +6,10 @@ import lime.app.Application;
 import states.editors.MasterEditorMenu;
 import options.OptionsState;
 
+#if mobile
+import mobile.MobileMenuInput;
+#end
+
 enum MainMenuColumn {
 	LEFT;
 	CENTER;
@@ -41,6 +45,8 @@ class MainMenuState extends MusicBeatState
 	override function create()
 	{
 		super.create();
+
+		#if mobile MobileMenuInput.attach(this); #end
 
 		#if MODS_ALLOWED
 		Mods.pushGlobalMods();
@@ -158,10 +164,10 @@ class MainMenuState extends MusicBeatState
 				changeItem(1);
 
 			var allowMouse:Bool = allowMouse;
-			if (allowMouse && ((FlxG.mouse.deltaScreenX != 0 && FlxG.mouse.deltaScreenY != 0) || FlxG.mouse.justPressed)) //FlxG.mouse.deltaScreenX/Y checks is more accurate than FlxG.mouse.justMoved
+			if (allowMouse && ((FlxG.mouse.deltaScreenX != 0 && FlxG.mouse.deltaScreenY != 0) || FlxG.mouse.justPressed))
 			{
 				allowMouse = false;
-				FlxG.mouse.visible = true;
+				#if !mobile FlxG.mouse.visible = true; #end // Don't show mouse cursor on mobile
 				timeNotMoving = 0;
 
 				var selectedItem:FlxSprite;

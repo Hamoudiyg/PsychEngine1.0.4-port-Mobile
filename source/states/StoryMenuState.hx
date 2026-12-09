@@ -15,6 +15,10 @@ import substates.ResetScoreSubState;
 
 import backend.StageData;
 
+#if mobile
+import mobile.MobileMenuInput;
+#end
+
 class StoryMenuState extends MusicBeatState
 {
 	public static var weekCompleted:Map<String, Bool> = new Map<String, Bool>();
@@ -51,6 +55,8 @@ class StoryMenuState extends MusicBeatState
 		persistentUpdate = persistentDraw = true;
 		PlayState.isStoryMode = true;
 		WeekData.reloadWeekFiles(true);
+
+		#if mobile MobileMenuInput.attach(this); #end
 
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence
@@ -207,6 +213,37 @@ class StoryMenuState extends MusicBeatState
 			super.update(elapsed);
 			return;
 		}
+
+		#if mobile
+		if (!movedBack && !selectedWeek) {
+			// Direct tap on weeks
+			var tappedIndex = MobileMenuInput.tapIndex(grpWeekText.members);
+			if (tappedIndex != -1) {
+				if (tappedIndex != curWeek) {
+					changeWeek(tappedIndex - curWeek);
+					FlxG.sound.play(Paths.sound('scrollMenu'));
+					changeDifficulty();
+				} else {
+					selectWeek();
+				}
+			}
+
+			// Tap on difficulty arrows
+			if (MobileMenuInput.anyTap()) {
+				var list = FlxG.touches.list;
+				if (list != null) {
+					for (touch in list) {
+						if (touch == null || !touch.justPressed) continue;
+						if (touch.overlaps(leftArrow)) {
+							changeDifficulty(-1);
+						} else if (touch.overlaps(rightArrow)) {
+							changeDifficulty(1);
+						}
+					}
+				}
+			}
+		}
+		#end
 
 		// scoreText.setFormat(Paths.font("vcr.ttf"), 32);
 		if(intendedScore != lerpScore)

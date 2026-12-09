@@ -3,6 +3,10 @@ package options;
 import states.MainMenuState;
 import backend.StageData;
 
+#if mobile
+import mobile.MobileMenuInput;
+#end
+
 class OptionsState extends MusicBeatState
 {
 	var options:Array<String> = [
@@ -44,6 +48,8 @@ class OptionsState extends MusicBeatState
 
 	override function create()
 	{
+		#if mobile MobileMenuInput.attach(this); #end
+
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("Options Menu", null);
 		#end
@@ -89,6 +95,17 @@ class OptionsState extends MusicBeatState
 
 	override function update(elapsed:Float) {
 		super.update(elapsed);
+
+		#if mobile
+		var tappedIndex = MobileMenuInput.tapIndex(grpOptions.members);
+		if (tappedIndex != -1) {
+			if (tappedIndex != curSelected) {
+				changeSelection(tappedIndex - curSelected);
+			} else {
+				openSelectedSubstate(options[curSelected]);
+			}
+		}
+		#end
 
 		if (controls.UI_UP_P)
 			changeSelection(-1);

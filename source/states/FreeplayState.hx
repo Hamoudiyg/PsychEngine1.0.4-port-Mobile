@@ -17,6 +17,10 @@ import openfl.utils.Assets;
 
 import haxe.Json;
 
+#if mobile
+import mobile.MobileMenuInput;
+#end
+
 class FreeplayState extends MusicBeatState
 {
 	var songs:Array<SongMetadata> = [];
@@ -60,6 +64,8 @@ class FreeplayState extends MusicBeatState
 		persistentUpdate = true;
 		PlayState.isStoryMode = false;
 		WeekData.reloadWeekFiles(false);
+
+		#if mobile MobileMenuInput.attach(this); #end
 
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence
@@ -219,6 +225,34 @@ class FreeplayState extends MusicBeatState
 	{
 		if(WeekData.weeksList.length < 1)
 			return;
+
+		#if mobile
+		if (!player.playingMusic) {
+			var tappedIndex = MobileMenuInput.tapIndex(grpSongs.members);
+			if (tappedIndex != -1) {
+				if (tappedIndex != curSelected) {
+					curSelected = tappedIndex;
+					changeSelection();
+				} else {
+					controls.ACCEPT = true;
+				}
+			}
+			
+			// Tap on difficulty to change it
+			if (MobileMenuInput.anyTap()) {
+				var list:Array<FlxTouch> = FlxG.touches.list;
+				if (list != null) {
+					for (touch in list) {
+						if (touch == null || !touch.justPressed) continue;
+						if (touch.overlaps(diffText)) {
+							changeDiff(1);
+							_updateSongLastDifficulty();
+						}
+					}
+				}
+			}
+		}
+		#end
 
 		if (FlxG.sound.music.volume < 0.7)
 			FlxG.sound.music.volume += 0.5 * elapsed;

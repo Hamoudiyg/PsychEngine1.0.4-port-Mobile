@@ -10,6 +10,10 @@ import flixel.math.FlxPoint;
 import states.StoryMenuState;
 import states.FreeplayState;
 
+#if mobile
+import mobile.MobileMenuInput;
+#end
+
 class GameOverSubstate extends MusicBeatSubstate
 {
 	public var boyfriend:Character;
@@ -58,6 +62,8 @@ class GameOverSubstate extends MusicBeatSubstate
 	override function create()
 	{
 		instance = this;
+
+		#if mobile MobileMenuInput.attach(this); #end
 
 		Conductor.songPosition = 0;
 
@@ -137,6 +143,13 @@ class GameOverSubstate extends MusicBeatSubstate
 		super.update(elapsed);
 
 		PlayState.instance.callOnScripts('onUpdate', [elapsed]);
+
+		#if mobile
+		// Tap anywhere on the screen to retry
+		if (MobileMenuInput.anyTap()) {
+			controls.ACCEPT = true;
+		}
+		#end
 
 		var justPlayedLoop:Bool = false;
 		if (!boyfriend.isAnimationNull() && boyfriend.getAnimationName() == 'firstDeath' && boyfriend.isAnimationFinished())
