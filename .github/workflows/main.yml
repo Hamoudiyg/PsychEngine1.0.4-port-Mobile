@@ -72,7 +72,6 @@ jobs:
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
 
-      # ⭐ ADDED: Rebuild the hxcpp CLI tool after installing from Git
       - name: Rebuild hxcpp CLI tool
         run: |
           cd ~/haxelib/hxcpp/git/tools/hxcpp
@@ -120,9 +119,13 @@ jobs:
           chmod +x ./setup/unix.sh
           sh ./setup/unix.sh
 
-      # ⭐ ADDED: Use Git version of hxcpp (good practice on Linux too)
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
+
+      - name: Rebuild hxcpp CLI tool
+        run: |
+          cd ~/haxelib/hxcpp/git/tools/hxcpp
+          haxe compile.hxml
 
       - name: Skip SScript setup mode
         run: echo 'oy9:showMacroty8:loopCosti25y10:includeAllfg' >> ~/settings.cocoa
@@ -156,9 +159,14 @@ jobs:
           .\"setup/windows.bat"
         shell: cmd
 
-      # ⭐ ADDED: Use Git version of hxcpp (good practice on Windows too)
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
+        shell: cmd
+
+      - name: Rebuild hxcpp CLI tool
+        run: |
+          cd C:/haxelib/hxcpp/git/tools/hxcpp
+          haxe compile.hxml
         shell: cmd
 
       - name: Skip SScript setup mode
@@ -194,9 +202,13 @@ jobs:
           chmod +x ./setup/unix.sh
           sh ./setup/unix.sh
 
-      # ⭐ ADDED: Use Git version of hxcpp (good practice on Mac too)
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
+
+      - name: Rebuild hxcpp CLI tool
+        run: |
+          cd ~/haxelib/hxcpp/git/tools/hxcpp
+          haxe compile.hxml
 
       - name: Skip SScript setup mode
         run: echo 'oy9:showMacroty8:loopCosti25y10:includeAllfg' >> ~/settings.cocoa
