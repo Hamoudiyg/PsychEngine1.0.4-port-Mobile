@@ -36,9 +36,12 @@ jobs:
             build-tools;35.0.0
             ndk;25.2.9519653
 
-      - name: Ensure All Android SDK Licenses Accepted
+      - name: Accept All SDK Licenses Non-Interactively
         run: |
-          yes | "${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          SDKMANAGER=$(find "${ANDROID_SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="${ANDROID_SDK_ROOT}" --licenses > /dev/null || true
+          fi
 
       - uses: krdlab/setup-haxe@master
         with:
