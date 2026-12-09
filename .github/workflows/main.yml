@@ -71,14 +71,10 @@ jobs:
 
       - name: Configure Lime for Android
         run: |
-          mkdir -p ~/.lime
-          cat <<EOF > ~/.lime/config.xml
-          <config>
-            <property name="android.sdk" value="${ANDROID_SDK_ROOT}" />
-            <property name="android.ndk" value="${ANDROID_NDK_ROOT}" />
-            <property name="java.home" value="${JAVA_HOME}" />
-          </config>
-          EOF
+          printf "n\n%s\n%s\n%s\n" \
+            "${ANDROID_SDK_ROOT}" \
+            "${ANDROID_NDK_ROOT}" \
+            "${JAVA_HOME}" | haxelib run lime setup android || true
           haxelib run lime config
 
       - name: Skip SScript setup mode
