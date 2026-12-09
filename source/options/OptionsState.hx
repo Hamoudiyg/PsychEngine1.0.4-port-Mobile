@@ -48,7 +48,16 @@ class OptionsState extends MusicBeatState
 
 	override function create()
 	{
-		#if mobile MobileMenuInput.attach(this); #end
+		super.create();
+
+		#if mobile
+		// ⭐ attach بعد super.create لتجنب crash
+		try {
+			MobileMenuInput.attach(this);
+		} catch (e:Dynamic) {
+			trace("[OptionsState] MobileMenuInput attach failed: " + e);
+		}
+		#end
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("Options Menu", null);
@@ -58,7 +67,6 @@ class OptionsState extends MusicBeatState
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		bg.color = 0xFFea71fd;
 		bg.updateHitbox();
-
 		bg.screenCenter();
 		add(bg);
 
@@ -80,8 +88,6 @@ class OptionsState extends MusicBeatState
 
 		changeSelection();
 		ClientPrefs.saveSettings();
-
-		super.create();
 	}
 
 	override function closeSubState()

@@ -13,7 +13,6 @@ class MobileMenuInput extends FlxGroup
 	public static var instance:MobileMenuInput = null;
 
 	public var buttons:Array<TouchButton> = [];
-	// حذف camera (موجود في FlxBasic)
 	public var parentState:FlxState = null;
 
 	var screenW:Float = 0;
@@ -22,47 +21,52 @@ class MobileMenuInput extends FlxGroup
 	public function new(camera:FlxCamera)
 	{
 		super();
-		this.camera = camera;
+		if (camera != null) this.camera = camera;
 		screenW = FlxG.width;
 		screenH = FlxG.height;
-		build();
+		safeBuild();
 	}
 
 	public static function attach(state:FlxState, ?camera:FlxCamera):MobileMenuInput
 	{
-		if (!MobileConfig.showMenuButtons()) return null;
 		if (state == null) return null;
+
+		try {
+			if (!MobileConfig.showMenuButtons()) return null;
+		} catch (e:Dynamic) { return null; }
 
 		detach();
 
-		var cam:FlxCamera = camera != null ? camera : FlxG.camera;
-		var menu:MobileMenuInput = new MobileMenuInput(cam);
-		menu.parentState = state;
-		instance = menu;
-
-		state.insert(state.members.length, menu);
-		return menu;
+		try {
+			var cam:FlxCamera = camera != null ? camera : FlxG.camera;
+			var menu:MobileMenuInput = new MobileMenuInput(cam);
+			menu.parentState = state;
+			instance = menu;
+			state.insert(state.members.length, menu);
+			return menu;
+		} catch (e:Dynamic) {
+			trace("[MobileMenuInput] attach failed: " + e);
+			return null;
+		}
 	}
 
 	public static function detach():Void
 	{
 		if (instance == null) return;
-
-		var menu:MobileMenuInput = instance;
+		var menu = instance;
 		instance = null;
-
-		try
-		{
-			var parent:FlxState = menu.parentState;
+		try {
+			var parent = menu.parentState;
 			if (parent != null && parent.members != null && parent.members.indexOf(menu) >= 0)
 				parent.remove(menu, true);
 			else
 				menu.destroy();
-		}
-		catch (e:Dynamic)
-		{
-			trace('[MobileMenuInput] Could not destroy the menu overlay: $e');
-		}
+		} catch (e:Dynamic) {}
+	}
+
+	function safeBuild():Void
+	{
+		try { build(); } catch (e:Dynamic) { trace("[MobileMenuInput] build failed: " + e); }
 	}
 
 	function build():Void
@@ -76,7 +80,6 @@ class MobileMenuInput extends FlxGroup
 
 		var gap:Float = 4;
 		var blockSize:Float = cell * 3 + gap * 2;
-
 		var originX:Float = margin;
 		var originY:Float = screenH - margin - blockSize;
 
@@ -90,40 +93,39 @@ class MobileMenuInput extends FlxGroup
 		addButton('menu_b', FlxKey.ESCAPE, screenW - margin - action * 2 - gap, actionY, action, 'back');
 		addButton('menu_a', FlxKey.ENTER, screenW - margin - action, actionY, action, 'ok');
 
-		var alpha:Float = MobileConfig.getButtonAlpha();
-		for (button in buttons)
-			button.setAlpha(alpha);
+		var alpha:Float = 0.5;
+		try { alpha = MobileConfig.getButtonAlpha(); } catch (e:Dynamic) {}
+		for (button in buttons) button.setAlpha(alpha);
 	}
 
 	function addButton(id:String, key:FlxKey, x:Float, y:Float, size:Float, shape:String):Void
 	{
-		var button:TouchButton = new TouchButton(id, x, y, size, size, camera, null, key, null, shape);
-		buttons.push(button);
-		if (button.bg != null) add(button.bg);
-		if (button.label != null) add(button.label);
+		try {
+			var button:TouchButton = new TouchButton(id, x, y, size, size, camera, null, key, null, shape);
+			buttons.push(button);
+			if (button.bg != null) add(button.bg);
+			if (button.label != null) add(button.label);
+		} catch (e:Dynamic) {
+			trace("[MobileMenuInput] addButton failed for " + id + ": " + e);
+		}
 	}
 
-	// tapIndex now accepts Array<Dynamic> to work with any FlxBasic subclass
 	public static function tapIndex(sprites:Array<Dynamic>, ?camera:FlxCamera):Int
 	{
 		if (sprites == null || sprites.length == 0) return -1;
-
-		var cam:FlxCamera = camera != null ? camera : FlxG.camera;
-		var list:Array<FlxTouch> = FlxG.touches.list;
+		var cam = camera != null ? camera : FlxG.camera;
+		if (cam == null) return -1;
+		var list = FlxG.touches.list;
 		if (list == null) return -1;
 
-		for (touch in list)
-		{
+		for (touch in list) {
 			if (touch == null || !touch.justPressed) continue;
 			if (hitsOverlay(touch)) continue;
-
-			for (i in 0...sprites.length)
-			{
-				var sprite:Dynamic = sprites[i];
+			for (i in 0...sprites.length) {
+				var sprite = sprites[i];
 				if (sprite == null) continue;
 				var basic:FlxBasic = cast sprite;
-				if (basic.exists && basic.visible && touch.overlaps(cast sprite, cam))
-					return i;
+				if (basic.exists && basic.visible && touch.overlaps(cast sprite, cam)) return i;
 			}
 		}
 		return -1;
@@ -131,11 +133,9 @@ class MobileMenuInput extends FlxGroup
 
 	public static function anyTap():Bool
 	{
-		var list:Array<FlxTouch> = FlxG.touches.list;
+		var list = FlxG.touches.list;
 		if (list == null) return false;
-
-		for (touch in list)
-		{
+		for (touch in list) {
 			if (touch == null || !touch.justPressed) continue;
 			if (!hitsOverlay(touch)) return true;
 		}
@@ -143,50 +143,36 @@ class MobileMenuInput extends FlxGroup
 	}
 
 	static function hitsOverlay(touch:FlxTouch):Bool
-	{
 		return instance != null && instance.hitAnyButton(touch);
-	}
 
 	public function hitAnyButton(touch:FlxTouch):Bool
 	{
-		for (button in buttons)
-			if (button.containsTouch(touch)) return true;
+		for (button in buttons) if (button.containsTouch(touch)) return true;
 		return false;
 	}
 
 	override public function update(elapsed:Float):Void
 	{
-		for (button in buttons)
-			button.updateFrame();
-
+		for (button in buttons) button.updateFrame();
 		handleTouches();
-
 		super.update(elapsed);
 	}
 
 	function handleTouches():Void
 	{
-		for (button in buttons)
-		{
+		for (button in buttons) {
 			if (button.touchID < 0) continue;
-
-			var touch:FlxTouch = FlxG.touches.getByID(button.touchID);
+			var touch = FlxG.touches.getByID(button.touchID);
 			if (touch == null || !touch.pressed) button.release();
 		}
-
-		var list:Array<FlxTouch> = FlxG.touches.list;
+		var list = FlxG.touches.list;
 		if (list == null) return;
-
-		for (touch in list)
-		{
+		for (touch in list) {
 			if (touch == null || !touch.justPressed) continue;
-
-			var i:Int = buttons.length - 1;
-			while (i >= 0)
-			{
-				var button:TouchButton = buttons[i];
-				if (button.touchID < 0 && button.containsTouch(touch))
-				{
+			var i = buttons.length - 1;
+			while (i >= 0) {
+				var button = buttons[i];
+				if (button.touchID < 0 && button.containsTouch(touch)) {
 					button.touchID = touch.touchPointID;
 					button.press();
 					break;
@@ -198,18 +184,15 @@ class MobileMenuInput extends FlxGroup
 
 	override public function destroy():Void
 	{
-		for (button in buttons)
-		{
+		for (button in buttons) {
 			if (button.bg != null) remove(button.bg, true);
 			if (button.label != null) remove(button.label, true);
 			button.dispose();
 		}
 		buttons = [];
-
 		VirtualKeyboard.releaseAll();
 		if (instance == this) instance = null;
 		parentState = null;
-
 		super.destroy();
 	}
 }

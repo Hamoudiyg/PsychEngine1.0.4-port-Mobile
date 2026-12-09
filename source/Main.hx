@@ -71,15 +71,17 @@ class Main extends Sprite
 		backend.Native.fixScaling();
 		#end
 
-		// Storage: on Android 13+ the app can freely use its own external folder
-		// /storage/emulated/0/Android/data/<package>/files/ with no permission at all.
-		// StorageUtil also creates mods/, assets/ and modsList.txt on first launch.
 		#if mobile
 		mobile.StorageUtil.init();
+		if (mobile.StorageUtil.initError != null) {
+			trace("[Main] STORAGE ERROR: " + mobile.StorageUtil.initError);
+		}
 		#end
+
 		#if VIDEOS_ALLOWED
 		hxvlc.util.Handle.init(#if (hxvlc >= "1.8.0")  ['--no-lua'] #end);
 		#end
+		// ... باقي الكود كما هو تماماً
 
 		#if LUA_ALLOWED
 		Mods.pushGlobalMods();
