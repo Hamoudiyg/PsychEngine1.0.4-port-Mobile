@@ -71,10 +71,10 @@ jobs:
 
       - name: Configure Lime for Android
         run: |
-          printf "n\n%s\n%s\n%s\n" \
+          printf "%s\n%s\n%s\n" \
             "${ANDROID_SDK_ROOT}" \
             "${ANDROID_NDK_ROOT}" \
-            "${JAVA_HOME}" | haxelib run lime setup android || true
+            "${JAVA_HOME}" | haxelib run lime setup android
           haxelib run lime config
 
       - name: Skip SScript setup mode
