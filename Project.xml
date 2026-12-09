@@ -2,6 +2,10 @@
 <project>
 	<!-- _________________________ Application Settings _________________________ -->
 
+	<!-- Package name: change BOTH packageName and package here (and nowhere else).
+	     The external folders will become:
+	     /storage/emulated/0/Android/data/<packageName>/files/mods
+	     /storage/emulated/0/Android/data/<packageName>/files/assets -->
 	<app title="Friday Night Funkin': Psych Engine" file="PsychEngine" packageName="com.shadowmario.psychengine" package="com.shadowmario.psychengine" main="Main" version="0.2.8" company="ShadowMario" />
 
 	<!--Switch Export with Unique ApplicationID and Icon-->
@@ -20,11 +24,16 @@
 	
 	<!-- ______________________ PSYCH ENGINE CUSTOMIZATION ______________________ -->
 
-	<define name="MODS_ALLOWED" if="desktop" />
-	<define name="HSCRIPT_ALLOWED" if="desktop" />
-	<define name="LUA_ALLOWED" if="desktop" />
+	<!-- MODS_ALLOWED on Android too: mods are read from
+	     /storage/emulated/0/Android/data/<packageName>/files/mods (no permission needed).
+	     All file access is routed through source/mobile/StorageUtil.hx so a missing
+	     folder can never crash the game. -->
+	<define name="MODS_ALLOWED" if="desktop || android" />
+	<define name="HSCRIPT_ALLOWED" if="desktop || android" /> <!-- تم التعديل: ليعمل على الأندرويد -->
+	<define name="LUA_ALLOWED" if="desktop || android" /> <!-- تم التعديل: ليعمل على الأندرويد -->
 	<define name="ACHIEVEMENTS_ALLOWED" />
-	<define name="DISCORD_ALLOWED" />
+	<!-- Discord Rich Presence is desktop-only: it has no Android native library. -->
+	<define name="DISCORD_ALLOWED" if="desktop" />
 	<define name="TRANSLATIONS_ALLOWED" />
 	<define name="IRIS_DEBUG"/>
 	
@@ -51,6 +60,16 @@
 
 	<!--Mobile-specific-->
 	<window if="mobile" orientation="landscape" fullscreen="true" width="0" height="0" resizable="false"/>
+
+	<!-- ___________________________ Android Target ____________________________ -->
+	<!-- arm64-v8a only: one lean APK for every modern 64-bit phone/tablet. -->
+	<architecture name="arm64" if="android" />
+
+	<!-- Android 13/14/15+ (API 33/34/35) require a recent targetSdk, and 24 is the
+	     lowest version with a usable OpenGL ES 2.0/3.0 driver stack.
+	     Conditional attributes only ever use XML-safe text (|| and &amp;&amp;), never raw < or >,
+	     so the file can never fail to parse because of a comparison. -->
+	<android minimum-sdk-version="24" target-sdk-version="35" if="android" />
 
 	<!--Switch-specific-->
 	<window if="switch" orientation="landscape" fullscreen="true" width="0" height="0" resizable="true" />
@@ -99,9 +118,11 @@
 	<define name="CHECK_FOR_UPDATES" if="desktop officialBuild"/>
 
 	<section if="MODS_ALLOWED">
-		<assets path='example_mods' rename='mods' embed='false' type='template' unless="mac"/>
+		<!-- On Android the example mods cannot be copied next to the APK, so
+		     StorageUtil creates empty mods/ and assets/ folders on first launch instead. -->
+		<assets path='example_mods' rename='mods' embed='false' type='template' unless="mac || android"/>
 		<assets path='example_mods' rename='mods' embed='false' if="mac"/>
-		<assets path='list.txt' rename='modsList.txt' />
+		<assets path='list.txt' rename='modsList.txt' unless="android" />
 	</section>
 	<assets path='art/readme.txt' rename='do NOT readme.txt' />
 

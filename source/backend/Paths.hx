@@ -18,9 +18,17 @@ import flash.media.Sound;
 
 import haxe.Json;
 
+#if sys
+import sys.FileSystem;
+import sys.io.File;
+#end
 
 #if MODS_ALLOWED
 import backend.Mods;
+#end
+
+#if mobile
+import mobile.StorageUtil;
 #end
 
 @:access(openfl.display.BitmapData)
@@ -29,44 +37,157 @@ class Paths
 	inline public static var SOUND_EXT = #if web "mp3" #else "ogg" #end;
 	inline public static var VIDEO_EXT = "mp4";
 
+	/** True if the path exists either as a real file or as an embedded APK asset. */
+	public static function exists(path:String):Bool
+	{
+		if (path == null || path.length == 0) return false;
+
+		#if sys
+		try
+		{
+			if (FileSystem.exists(path)) return true;
+		}
+		catch (e:Dynamic) {}
+		#end
+
+		try
+		{
+			return OpenFlAssets.exists(path);
+		}
+		catch (e:Dynamic) {}
+
+		return false;
+	}
+
+	/** Reads a text file, falling back to the APK copy when it is an embedded asset. */
+	public static function getContent(path:String):String
+	{
+		if (path == null || path.length == 0) return null;
+
+		#if sys
+		try
+		{
+			if (FileSystem.exists(path) && !FileSystem.isDirectory(path))
+				return File.getContent(path);
+		}
+		catch (e:Dynamic)
+		{
+			trace('[Paths] Could not read "$path": $e');
+		}
+		#end
+
+		try
+		{
+			if (OpenFlAssets.exists(path)) return OpenFlAssets.getText(path);
+		}
+		catch (e:Dynamic)
+		{
+			trace('[Paths] Could not load embedded asset "$path": $e');
+		}
+
+		return null;
+	}
+
+	/** Safely saves content to a file, creating directories if needed. */
+	public static function saveContent(path:String, content:String):Bool
+	{
+		#if sys
+		if (path == null || path.length == 0) return false;
+		try
+		{
+			var dir:String = haxe.io.Path.directory(path);
+			if (dir != null && dir.length > 0)
+			{
+				if (!FileSystem.exists(dir)) FileSystem.createDirectory(dir);
+			}
+			File.saveContent(path, content == null ? '' : content);
+			return true;
+		}
+		catch (e:Dynamic)
+		{
+			trace('[Paths] Could not save "$path": $e');
+		}
+		#end
+		return false;
+	}
+
+	public static function isDirectory(path:String):Bool
+	{
+		#if sys
+		if (path == null || path.length == 0) return false;
+		try
+		{
+			return FileSystem.exists(path) && FileSystem.isDirectory(path);
+		}
+		catch (e:Dynamic) {}
+		#end
+		return false;
+	}
+
+	public static function readDirectory(path:String):Array<String>
+	{
+		var result:Array<String> = [];
+		#if sys
+		if (path == null || path.length == 0) return result;
+		try
+		{
+			if (FileSystem.exists(path) && FileSystem.isDirectory(path))
+			{
+				var contents:Array<String> = FileSystem.readDirectory(path);
+				if (contents != null) return contents;
+			}
+		}
+		catch (e:Dynamic)
+		{
+			trace('[Paths] Could not read directory "$path": $e');
+		}
+		#end
+		return result;
+	}
+
+	static function externalOrEmbedded(embeddedPath:String):String
+	{
+		#if mobile
+		if (embeddedPath != null && embeddedPath.length > 0)
+		{
+			var external:String = StorageUtil.resolve(embeddedPath);
+			if (StorageUtil.exists(external)) return external;
+		}
+		#end
+		return embeddedPath;
+	}
+
 	public static function excludeAsset(key:String) {
 		if (!dumpExclusions.contains(key))
 			dumpExclusions.push(key);
 	}
 
 	public static var dumpExclusions:Array<String> = ['assets/shared/music/freakyMenu.$SOUND_EXT'];
-	// haya I love you for the base cache dump I took to the max
+	
 	public static function clearUnusedMemory()
 	{
-		// clear non local assets in the tracked assets list
 		for (key in currentTrackedAssets.keys())
 		{
-			// if it is not currently contained within the used local assets
 			if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key))
 			{
-				destroyGraphic(currentTrackedAssets.get(key)); // get rid of the graphic
-				currentTrackedAssets.remove(key); // and remove the key from local cache map
+				destroyGraphic(currentTrackedAssets.get(key));
+				currentTrackedAssets.remove(key);
 			}
 		}
-
-		// run the garbage collector for good measure lmfao
 		System.gc();
 	}
 
-	// define the locally tracked assets
 	public static var localTrackedAssets:Array<String> = [];
 
 	@:access(flixel.system.frontEnds.BitmapFrontEnd._cache)
 	public static function clearStoredMemory()
 	{
-		// clear anything not in the tracked assets list
 		for (key in FlxG.bitmap._cache.keys())
 		{
 			if (!currentTrackedAssets.exists(key))
 				destroyGraphic(FlxG.bitmap.get(key));
 		}
 
-		// clear all sounds that are cached
 		for (key => asset in currentTrackedSounds)
 		{
 			if (!localTrackedAssets.contains(key) && !dumpExclusions.contains(key) && asset != null)
@@ -75,7 +196,6 @@ class Paths
 				currentTrackedSounds.remove(key);
 			}
 		}
-		// flags everything to be cleared out next unused memory clear
 		localTrackedAssets = [];
 		#if !html5 openfl.Assets.cache.clear("songs"); #end
 	}
@@ -90,7 +210,6 @@ class Paths
 				var grp:Array<Dynamic> = Reflect.getProperty(spr, 'members');
 				if(grp != null)
 				{
-					//trace('is actually a group');
 					for (member in grp)
 					{
 						checkForGraphics(member);
@@ -99,17 +218,14 @@ class Paths
 				}
 			}
 
-			//trace('check...');
 			try
 			{
 				var gfx:FlxGraphic = Reflect.getProperty(spr, 'graphic');
 				if(gfx != null)
 				{
 					protectedGfx.push(gfx);
-					//trace('gfx added to the list successfully!');
 				}
 			}
-			//catch(haxe.Exception) {}
 		}
 
 		for (member in FlxG.state.members)
@@ -121,15 +237,13 @@ class Paths
 
 		for (key in currentTrackedAssets.keys())
 		{
-			// if it is not currently contained within the used local assets
 			if (!dumpExclusions.contains(key))
 			{
 				var graphic:FlxGraphic = currentTrackedAssets.get(key);
 				if(!protectedGfx.contains(graphic))
 				{
-					destroyGraphic(graphic); // get rid of the graphic
-					currentTrackedAssets.remove(key); // and remove the key from local cache map
-					//trace('deleted $key');
+					destroyGraphic(graphic);
+					currentTrackedAssets.remove(key);
 				}
 			}
 		}
@@ -137,7 +251,6 @@ class Paths
 
 	inline static function destroyGraphic(graphic:FlxGraphic)
 	{
-		// free some gpu memory
 		if (graphic != null && graphic.bitmap != null && graphic.bitmap.__texture != null)
 			graphic.bitmap.__texture.dispose();
 		FlxG.bitmap.remove(graphic);
@@ -156,20 +269,24 @@ class Paths
 			if (parentfolder != null) customFile = '$parentfolder/$file';
 
 			var modded:String = modFolders(customFile);
-			if(FileSystem.exists(modded)) return modded;
+			if(exists(modded)) return modded;
 		}
 		#end
 
 		if (parentfolder != null)
-			return getFolderPath(file, parentfolder);
+			return externalOrEmbedded(getFolderPath(file, parentfolder));
 
 		if (currentLevel != null && currentLevel != 'shared')
 		{
 			var levelPath = getFolderPath(file, currentLevel);
+			#if mobile
+			var externalLevel:String = StorageUtil.resolve(levelPath);
+			if (StorageUtil.exists(externalLevel)) return externalLevel;
+			#end
 			if (OpenFlAssets.exists(levelPath, type))
 				return levelPath;
 		}
-		return getSharedPath(file);
+		return externalOrEmbedded(getSharedPath(file));
 	}
 
 	inline static public function getFolderPath(file:String, folder = "shared")
@@ -200,7 +317,7 @@ class Paths
 	{
 		#if MODS_ALLOWED
 		var file:String = modsVideo(key);
-		if(FileSystem.exists(file)) return file;
+		if(exists(file)) return file;
 		#end
 		return 'assets/videos/$key.$VIDEO_EXT';
 	}
@@ -218,7 +335,6 @@ class Paths
 	{
 		var songKey:String = '${formatToSongPath(song)}/Voices';
 		if(postfix != null) songKey += '-' + postfix;
-		//trace('songKey test: $songKey');
 		return returnSound(songKey, 'songs', modsAllowed, false);
 	}
 
@@ -244,7 +360,7 @@ class Paths
 		{
 			var file:String = getPath(key, IMAGE, parentFolder, true);
 			#if MODS_ALLOWED
-			if (FileSystem.exists(file))
+			if (exists(file))
 				bitmap = BitmapData.fromFile(file);
 			else #end if (OpenFlAssets.exists(file, IMAGE))
 				bitmap = OpenFlAssets.getBitmapData(file);
@@ -283,11 +399,7 @@ class Paths
 	inline static public function getTextFromFile(key:String, ?ignoreMods:Bool = false):String
 	{
 		var path:String = getPath(key, TEXT, !ignoreMods);
-		#if sys
-		return (FileSystem.exists(path)) ? File.getContent(path) : null;
-		#else
-		return (OpenFlAssets.exists(path, TEXT)) ? Assets.getText(path) : null;
-		#end
+		return getContent(path);
 	}
 
 	inline static public function font(key:String)
@@ -295,7 +407,7 @@ class Paths
 		var folderKey:String = Language.getFileTranslation('fonts/$key');
 		#if MODS_ALLOWED
 		var file:String = modFolders(folderKey);
-		if(FileSystem.exists(file)) return file;
+		if(exists(file)) return file;
 		#end
 		return 'assets/$folderKey';
 	}
@@ -309,10 +421,10 @@ class Paths
 			if(parentFolder == 'songs') modKey = 'songs/$key';
 
 			for(mod in Mods.getGlobalMods())
-				if (FileSystem.exists(mods('$mod/$modKey')))
+				if (exists(mods('$mod/$modKey')))
 					return true;
 
-			if (FileSystem.exists(mods(Mods.currentModDirectory + '/' + modKey)) || FileSystem.exists(mods(modKey)))
+			if (exists(mods(Mods.currentModDirectory + '/' + modKey)) || exists(mods(modKey)))
 				return true;
 		}
 		#end
@@ -325,10 +437,10 @@ class Paths
 		var imageLoaded:FlxGraphic = image(key, parentFolder, allowGPU);
 
 		var myXml:Dynamic = getPath('images/$key.xml', TEXT, parentFolder, true);
-		if(OpenFlAssets.exists(myXml) #if MODS_ALLOWED || (FileSystem.exists(myXml) && (useMod = true)) #end )
+		if(OpenFlAssets.exists(myXml) #if MODS_ALLOWED || (exists(myXml) && (useMod = true)) #end )
 		{
 			#if MODS_ALLOWED
-			return FlxAtlasFrames.fromSparrow(imageLoaded, (useMod ? File.getContent(myXml) : myXml));
+			return FlxAtlasFrames.fromSparrow(imageLoaded, (useMod ? getContent(myXml) : myXml));
 			#else
 			return FlxAtlasFrames.fromSparrow(imageLoaded, myXml);
 			#end
@@ -336,10 +448,10 @@ class Paths
 		else
 		{
 			var myJson:Dynamic = getPath('images/$key.json', TEXT, parentFolder, true);
-			if(OpenFlAssets.exists(myJson) #if MODS_ALLOWED || (FileSystem.exists(myJson) && (useMod = true)) #end )
+			if(OpenFlAssets.exists(myJson) #if MODS_ALLOWED || (exists(myJson) && (useMod = true)) #end )
 			{
 				#if MODS_ALLOWED
-				return FlxAtlasFrames.fromTexturePackerJson(imageLoaded, (useMod ? File.getContent(myJson) : myJson));
+				return FlxAtlasFrames.fromTexturePackerJson(imageLoaded, (useMod ? getContent(myJson) : myJson));
 				#else
 				return FlxAtlasFrames.fromTexturePackerJson(imageLoaded, myJson);
 				#end
@@ -350,7 +462,6 @@ class Paths
 	
 	static public function getMultiAtlas(keys:Array<String>, ?parentFolder:String = null, ?allowGPU:Bool = true):FlxAtlasFrames
 	{
-		
 		var parentFrames:FlxAtlasFrames = Paths.getAtlas(keys[0].trim());
 		if(keys.length > 1)
 		{
@@ -375,9 +486,9 @@ class Paths
 		var xmlExists:Bool = false;
 
 		var xml:String = modsXml(key);
-		if(FileSystem.exists(xml)) xmlExists = true;
+		if(exists(xml)) xmlExists = true;
 
-		return FlxAtlasFrames.fromSparrow(imageLoaded, (xmlExists ? File.getContent(xml) : getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder)));
+		return FlxAtlasFrames.fromSparrow(imageLoaded, (xmlExists ? getContent(xml) : getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder)));
 		#else
 		return FlxAtlasFrames.fromSparrow(imageLoaded, getPath(Language.getFileTranslation('images/$key') + '.xml', TEXT, parentFolder));
 		#end
@@ -390,9 +501,9 @@ class Paths
 		var txtExists:Bool = false;
 		
 		var txt:String = modsTxt(key);
-		if(FileSystem.exists(txt)) txtExists = true;
+		if(exists(txt)) txtExists = true;
 
-		return FlxAtlasFrames.fromSpriteSheetPacker(imageLoaded, (txtExists ? File.getContent(txt) : getPath(Language.getFileTranslation('images/$key') + '.txt', TEXT, parentFolder)));
+		return FlxAtlasFrames.fromSpriteSheetPacker(imageLoaded, (txtExists ? getContent(txt) : getPath(Language.getFileTranslation('images/$key') + '.txt', TEXT, parentFolder)));
 		#else
 		return FlxAtlasFrames.fromSpriteSheetPacker(imageLoaded, getPath(Language.getFileTranslation('images/$key') + '.txt', TEXT, parentFolder));
 		#end
@@ -405,9 +516,9 @@ class Paths
 		var jsonExists:Bool = false;
 
 		var json:String = modsImagesJson(key);
-		if(FileSystem.exists(json)) jsonExists = true;
+		if(exists(json)) jsonExists = true;
 
-		return FlxAtlasFrames.fromTexturePackerJson(imageLoaded, (jsonExists ? File.getContent(json) : getPath(Language.getFileTranslation('images/$key') + '.json', TEXT, parentFolder)));
+		return FlxAtlasFrames.fromTexturePackerJson(imageLoaded, (jsonExists ? getContent(json) : getPath(Language.getFileTranslation('images/$key') + '.json', TEXT, parentFolder)));
 		#else
 		return FlxAtlasFrames.fromTexturePackerJson(imageLoaded, getPath(Language.getFileTranslation('images/$key') + '.json', TEXT, parentFolder));
 		#end
@@ -425,11 +536,10 @@ class Paths
 	{
 		var file:String = getPath(Language.getFileTranslation(key) + '.$SOUND_EXT', SOUND, path, modsAllowed);
 
-		//trace('precaching sound: $file');
 		if(!currentTrackedSounds.exists(file))
 		{
 			#if sys
-			if(FileSystem.exists(file))
+			if(exists(file))
 				currentTrackedSounds.set(file, Sound.fromFile(file));
 			#else
 			if(OpenFlAssets.exists(file, SOUND))
@@ -448,7 +558,13 @@ class Paths
 
 	#if MODS_ALLOWED
 	inline static public function mods(key:String = '')
+	{
+		#if mobile
+		return StorageUtil.modsPath(key);
+		#else
 		return 'mods/' + key;
+		#end
+	}
 
 	inline static public function modsJson(key:String)
 		return modFolders('data/' + key + '.json');
@@ -476,17 +592,17 @@ class Paths
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0)
 		{
 			var fileToCheck:String = mods(Mods.currentModDirectory + '/' + key);
-			if(FileSystem.exists(fileToCheck))
+			if(exists(fileToCheck))
 				return fileToCheck;
 		}
 
 		for(mod in Mods.getGlobalMods())
 		{
 			var fileToCheck:String = mods(mod + '/' + key);
-			if(FileSystem.exists(fileToCheck))
+			if(exists(fileToCheck))
 				return fileToCheck;
 		}
-		return 'mods/' + key;
+		return mods(key);
 	}
 	#end
 
@@ -500,16 +616,15 @@ class Paths
 		if(spriteJson != null)
 		{
 			changedAtlasJson = true;
-			spriteJson = File.getContent(spriteJson);
+			spriteJson = getContent(spriteJson);
 		}
 
 		if(animationJson != null) 
 		{
 			changedAnimJson = true;
-			animationJson = File.getContent(animationJson);
+			animationJson = getContent(animationJson);
 		}
 
-		// is folder or image path
 		if(Std.isOfType(folderOrImg, String))
 		{
 			var originalPath:String = folderOrImg;
@@ -523,7 +638,6 @@ class Paths
 					spriteJson = getTextFromFile('images/$originalPath/spritemap$st.json');
 					if(spriteJson != null)
 					{
-						//trace('found Sprite Json');
 						changedImage = true;
 						changedAtlasJson = true;
 						folderOrImg = image('$originalPath/spritemap$st');
@@ -532,7 +646,6 @@ class Paths
 				}
 				else if(fileExists('images/$originalPath/spritemap$st.png', IMAGE))
 				{
-					//trace('found Sprite PNG');
 					changedImage = true;
 					folderOrImg = image('$originalPath/spritemap$st');
 					break;
@@ -541,22 +654,16 @@ class Paths
 
 			if(!changedImage)
 			{
-				//trace('Changing folderOrImg to FlxGraphic');
 				changedImage = true;
 				folderOrImg = image(originalPath);
 			}
 
 			if(!changedAnimJson)
 			{
-				//trace('found Animation Json');
 				changedAnimJson = true;
 				animationJson = getTextFromFile('images/$originalPath/Animation.json');
 			}
 		}
-
-		//trace(folderOrImg);
-		//trace(spriteJson);
-		//trace(animationJson);
 		spr.loadAtlasEx(folderOrImg, spriteJson, animationJson);
 	}
 	#end

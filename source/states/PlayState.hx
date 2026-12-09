@@ -41,6 +41,10 @@ import objects.*;
 import states.stages.*;
 import states.stages.objects.*;
 
+#if mobile
+import mobile.MobileControls;
+#end
+
 #if LUA_ALLOWED
 import psychlua.*;
 #else
@@ -222,6 +226,10 @@ class PlayState extends MusicBeatState
 	public static var deathCounter:Int = 0;
 
 	public var defaultCamZoom:Float = 1.05;
+
+	#if mobile
+	public var mobileControls:MobileControls;
+	#end
 
 	// how big to stretch the pixel art assets
 	public static var daPixelZoom:Float = 6;
@@ -476,6 +484,17 @@ class PlayState extends MusicBeatState
 		add(comboGroup);
 		add(uiGroup);
 		add(noteGroup);
+
+		#if mobile
+		// إنشاء أزرار اللمس وربطها بكاميرا الـ HUD وزر الإيقاف المؤقت
+		mobileControls = new MobileControls(camHUD, function() {
+			if (canPause && !paused && !inCutscene && !isDead) {
+				openPauseMenu();
+			}
+		});
+		add(mobileControls);
+		mobileControls.build(); // بناء الأزرار بناءً على الإعدادات المحفوظة
+		#end
 
 		Conductor.songPosition = -Conductor.crochet * 5 + Conductor.offset;
 		var showTime:Bool = (ClientPrefs.data.timeBarType != 'Disabled');
@@ -1686,6 +1705,13 @@ class PlayState extends MusicBeatState
 		}
 		else FlxG.camera.followLerp = 0;
 		callOnScripts('onUpdate', [elapsed]);
+
+		#if mobile
+		if (mobileControls != null) {
+			// إخفاء الأزرار وتعطيلها إذا كانت اللعبة متوقفة أو في مشهد سينمائي
+			mobileControls.setInputActive(!paused && !inCutscene && !isDead && startedCountdown && !endingSong);
+		}
+		#end
 
 		super.update(elapsed);
 
@@ -3144,6 +3170,15 @@ class PlayState extends MusicBeatState
 	}
 
 	override function destroy() {
+
+		#if mobile
+		if (mobileControls != null) {
+			remove(mobileControls);
+			mobileControls.destroy();
+			mobileControls = null;
+		}
+		#end
+
 		if (psychlua.CustomSubstate.instance != null)
 		{
 			closeSubState();

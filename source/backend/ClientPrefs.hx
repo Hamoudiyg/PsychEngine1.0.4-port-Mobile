@@ -77,6 +77,18 @@ import states.TitleState;
 	public var discordRPC:Bool = true;
 	public var loadingScreen:Bool = true;
 	public var language:String = 'en-US';
+
+	// --- Mobile / touch controls -------------------------------------------------
+	// Saved with the normal save file so no extra file handling is needed.
+	// Desktop builds simply ignore these values (see source/mobile/).
+	public var mobileControlMode:String = 'HITBOX'; // HITBOX | HITBOX_EXTRA_SINGLE | HITBOX_EXTRA_TWO | CUSTOM_PAD
+	public var mobileButtonAlpha:Float = 0.5;
+	public var mobileExtra1Key:String = 'SPACE';
+	public var mobileExtra2Key:String = 'SPACE';
+	public var mobilePauseButton:Bool = true;
+	public var mobileMenuButtons:Bool = true;
+	public var mobileCustomTextures:Bool = true;
+	public var mobilePadEditorAction:String = 'Open Editor';
 }
 
 class ClientPrefs {
