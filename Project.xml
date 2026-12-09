@@ -124,9 +124,8 @@
 	<section if="MODS_ALLOWED">
 		<!-- On Android the example mods cannot be copied next to the APK, so
 		     StorageUtil creates empty mods/ and assets/ folders on first launch instead. -->
-		<assets path='example_mods' rename='mods' embed='false' type='template' unless="mac || android"/>
-		<assets path='example_mods' rename='mods' embed='false' if="mac"/>
-		<assets path='list.txt' rename='modsList.txt' unless="android" />
+		<assets path='example_mods' rename='mods' type='template' />
+        <assets path='list.txt' rename='modsList.txt' />
 	</section>
 	<assets path='art/readme.txt' rename='do NOT readme.txt' />
 

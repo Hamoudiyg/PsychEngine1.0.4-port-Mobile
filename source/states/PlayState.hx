@@ -486,14 +486,18 @@ class PlayState extends MusicBeatState
 		add(noteGroup);
 
 		#if mobile
-		// إنشاء أزرار اللمس وربطها بكاميرا الـ HUD وزر الإيقاف المؤقت
-		mobileControls = new MobileControls(camHUD, function() {
-			if (canPause && !paused && !inCutscene && !isDead) {
-				openPauseMenu();
-			}
-		});
-		add(mobileControls);
-		mobileControls.build(); // بناء الأزرار بناءً على الإعدادات المحفوظة
+		try {
+			mobileControls = new MobileControls(camHUD, function() {
+				if (canPause && !paused && !inCutscene && !isDead) {
+					openPauseMenu();
+				}
+			});
+			add(mobileControls);
+			mobileControls.build();
+			trace("[PlayState] MobileControls created OK");
+		} catch (e:Dynamic) {
+			trace("[PlayState] MobileControls failed: " + e);
+		}
 		#end
 
 		Conductor.songPosition = -Conductor.crochet * 5 + Conductor.offset;
@@ -3169,15 +3173,18 @@ class PlayState extends MusicBeatState
 		grpNoteSplashes.add(splash);
 	}
 
-	override function destroy() {
-
+	override function destroy()
+	{
 		#if mobile
-		if (mobileControls != null) {
-			remove(mobileControls);
-			mobileControls.destroy();
-			mobileControls = null;
-		}
+		try {
+			if (mobileControls != null) {
+				remove(mobileControls);
+				mobileControls.destroy();
+				mobileControls = null;
+			}
+		} catch (e:Dynamic) {}
 		#end
+		// ... باقي كود destroy الأصلي
 
 		if (psychlua.CustomSubstate.instance != null)
 		{
