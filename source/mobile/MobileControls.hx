@@ -6,19 +6,11 @@ import flixel.group.FlxGroup;
 import flixel.input.keyboard.FlxKey;
 import flixel.input.touch.FlxTouch;
 
-/**
- * Owns every on-screen gameplay button and turns raw touches into presses.
- *
- * Layout is delegated to `Hitbox` / `CustomPad`, this class only deals with the
- * shared lifecycle: multi-touch assignment, key dispatching, pause handling and
- * cleanup. It is a plain `FlxGroup` so children keep absolute coordinates and
- * can be drawn on the HUD camera without any group transform surprises.
- */
 class MobileControls extends FlxGroup
 {
 	public static var instance:MobileControls = null;
 
-	public var camera:FlxCamera;
+	// تم حذف السطر public var camera:FlxCamera; لأن FlxBasic يحتوي عليه بالفعل
 	public var buttons:Array<TouchButton> = [];
 	public var mode:MobileControlMode = MobileControlMode.HITBOX;
 	public var onPause:Void->Void = null;
@@ -29,7 +21,7 @@ class MobileControls extends FlxGroup
 	public function new(camera:FlxCamera, ?onPause:Void->Void)
 	{
 		super();
-		this.camera = camera;
+		this.camera = camera; // تعيين المتغير الموروث
 		this.onPause = onPause;
 		instance = this;
 	}

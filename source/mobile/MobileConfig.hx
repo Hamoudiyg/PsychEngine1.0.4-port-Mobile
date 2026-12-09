@@ -3,13 +3,6 @@ package mobile;
 import backend.ClientPrefs;
 import flixel.input.keyboard.FlxKey;
 
-/**
- * Every touch control needs.
- *
- * The values themselves live in `ClientPrefs.data` (so they are saved together
- * with the rest of the options, without any extra save file) and this class is
- * just the typed, null-safe front door used by the controls and the options menu.
- */
 enum abstract MobileControlMode(String) from String to String
 {
 	var HITBOX = 'HITBOX';
@@ -46,10 +39,25 @@ class MobileConfig
 
 	public static inline var DEFAULT_BUTTON_ALPHA:Float = 0.5;
 
+	// Helper: Read a field from ClientPrefs.data with a fallback
+	static function readField(field:String, defaultValue:Dynamic):Dynamic
+	{
+		if (ClientPrefs.data == null) return defaultValue;
+		var value:Dynamic = Reflect.field(ClientPrefs.data, field);
+		if (value == null) return defaultValue;
+		return value;
+	}
+
+	// Helper: Write a field to ClientPrefs.data
+	static function writeField(field:String, value:Dynamic):Void
+	{
+		if (ClientPrefs.data == null) return;
+		Reflect.setField(ClientPrefs.data, field, value);
+	}
+
 	public static function getMode():MobileControlMode
 	{
-		var value:String = ClientPrefs.data.mobileControlMode;
-		if (value == null) return MobileControlMode.HITBOX;
+		var value:String = Std.string(readField('mobileControlMode', 'HITBOX'));
 		return switch (value)
 		{
 			case 'HITBOX_EXTRA_SINGLE': MobileControlMode.HITBOX_EXTRA_SINGLE;
@@ -61,7 +69,7 @@ class MobileConfig
 
 	public static function setMode(mode:MobileControlMode):Void
 	{
-		ClientPrefs.data.mobileControlMode = mode;
+		writeField('mobileControlMode', Std.string(mode));
 	}
 
 	public static function modeLabel(mode:MobileControlMode):String
@@ -91,13 +99,12 @@ class MobileConfig
 
 	public static function getButtonAlpha():Float
 	{
-		var alpha:Float = ClientPrefs.data.mobileButtonAlpha;
-		return clampAlpha(alpha);
+		return clampAlpha(Std.parseFloat(Std.string(readField('mobileButtonAlpha', DEFAULT_BUTTON_ALPHA))));
 	}
 
 	public static function setButtonAlpha(value:Float):Void
 	{
-		ClientPrefs.data.mobileButtonAlpha = clampAlpha(value);
+		writeField('mobileButtonAlpha', clampAlpha(value));
 	}
 
 	public static function clampAlpha(value:Float):Float
@@ -110,17 +117,17 @@ class MobileConfig
 
 	public static function showPauseButton():Bool
 	{
-		return ClientPrefs.data.mobilePauseButton != false;
+		return readField('mobilePauseButton', true) != false;
 	}
 
 	public static function showMenuButtons():Bool
 	{
-		return ClientPrefs.data.mobileMenuButtons != false;
+		return readField('mobileMenuButtons', true) != false;
 	}
 
 	public static function useCustomTextures():Bool
 	{
-		return ClientPrefs.data.mobileCustomTextures != false;
+		return readField('mobileCustomTextures', true) != false;
 	}
 
 	// ------------------------------------------------------------------
@@ -129,7 +136,8 @@ class MobileConfig
 
 	public static function getExtraKeyName(index:Int):String
 	{
-		var name:String = index == 1 ? ClientPrefs.data.mobileExtra1Key : ClientPrefs.data.mobileExtra2Key;
+		var field:String = index == 1 ? 'mobileExtra1Key' : 'mobileExtra2Key';
+		var name:String = Std.string(readField(field, 'SPACE'));
 		if (name == null || name.length == 0) return 'SPACE';
 		if (FlxKey.fromString(name) == FlxKey.NONE) return 'SPACE';
 		return name;
@@ -139,8 +147,8 @@ class MobileConfig
 	{
 		if (name == null || name.length == 0) name = 'SPACE';
 		if (FlxKey.fromString(name) == FlxKey.NONE) name = 'SPACE';
-		if (index == 1) ClientPrefs.data.mobileExtra1Key = name;
-		else ClientPrefs.data.mobileExtra2Key = name;
+		var field:String = index == 1 ? 'mobileExtra1Key' : 'mobileExtra2Key';
+		writeField(field, name);
 	}
 
 	public static function getExtraKey(index:Int):FlxKey
