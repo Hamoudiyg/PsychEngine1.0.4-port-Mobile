@@ -142,7 +142,7 @@ jobs:
           name: linuxBuild
           path: 'export/release/linux/bin'
 
-    buildWindows:
+  buildWindows:
     runs-on: windows-latest
 
     steps:
@@ -154,7 +154,7 @@ jobs:
 
       - name: Install Haxelib
         run: |
-          haxelib setup C:\haxelib
+          haxelib setup C:/haxelib
           haxelib install hxcpp > /dev/null --quiet
           .\"setup/windows.bat"
         shell: cmd
@@ -165,15 +165,7 @@ jobs:
 
       - name: Rebuild hxcpp CLI tool
         run: |
-          echo === Debugging haxelib configuration ===
-          haxelib config
-          echo === Checking C:\haxelib ===
-          dir C:\haxelib 2>nul || echo C:\haxelib not found
-          echo === Checking for hxcpp git folder ===
-          dir C:\haxelib\hxcpp\git 2>nul || echo C:\haxelib\hxcpp\git not found
-          echo === Attempting to rebuild ===
-          for /f "tokens=*" %%a in ('haxelib config') do set HAXELIB_ROOT=%%a
-          cd /d "%HAXELIB_ROOT%\hxcpp\git\tools\hxcpp"
+          cd C:/haxelib/hxcpp/git/tools/hxcpp
           haxe compile.hxml
         shell: cmd
 
