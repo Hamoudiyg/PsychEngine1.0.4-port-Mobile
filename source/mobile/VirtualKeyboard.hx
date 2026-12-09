@@ -4,23 +4,6 @@ import flixel.FlxG;
 import flixel.input.keyboard.FlxKey;
 import openfl.events.KeyboardEvent;
 
-/**
- * Turns on-screen button presses into real, normal keyboard presses.
- *
- * Why not just fake `FlxG.keys` values? Because mods (and vanilla mechanics such
- * as Freeplay's Space preview) read the keyboard through many different doors:
- *
- *  - `FlxG.keys.justPressed.SPACE`
- *  - Lua `keyboardJustPressed('space')`
- *  - HScript `FlxG.keys.pressed.CTRL`
- *
- * Dispatching a real `KeyboardEvent` on the stage keeps every one of those doors
- * working exactly like a physical keyboard, with no mod changes at all.
- *
- * Reference counting means two buttons mapped to the same key can be held at the
- * same time without the second one "releasing" the key while the first is still
- * down.
- */
 class VirtualKeyboard
 {
 	static var _counts:Map<Int, Int> = new Map<Int, Int>();
@@ -38,7 +21,8 @@ class VirtualKeyboard
 
 	public static function isDown(key:FlxKey):Bool
 	{
-		if (key == null || key == FlxKey.NONE) return false;
+		// On mobile (static platforms) FlxKey can't be null
+		if (key == FlxKey.NONE) return false;
 		var code:Int = cast key;
 		return _counts.exists(code) && _counts.get(code) > 0;
 	}
@@ -51,7 +35,6 @@ class VirtualKeyboard
 		return false;
 	}
 
-	/** Releases everything, used when leaving a state or pausing. */
 	public static function releaseAll():Void
 	{
 		if (_counts == null) return;
@@ -68,7 +51,8 @@ class VirtualKeyboard
 
 	static function hold(key:FlxKey, down:Bool):Void
 	{
-		if (key == null || key == FlxKey.NONE) return;
+		// On mobile (static platforms) FlxKey can't be null
+		if (key == FlxKey.NONE) return;
 		var code:Int = cast key;
 
 		var previous:Int = _counts.exists(code) ? _counts.get(code) : 0;
@@ -77,7 +61,6 @@ class VirtualKeyboard
 		if (next > 0) _counts.set(code, next);
 		else _counts.remove(code);
 
-		// Only the very first press and the very last release reach the game.
 		if (previous == 0 && next > 0) dispatch(KeyboardEvent.KEY_DOWN, code);
 		else if (previous > 0 && next == 0) dispatch(KeyboardEvent.KEY_UP, code);
 	}

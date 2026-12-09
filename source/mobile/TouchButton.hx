@@ -11,27 +11,13 @@ import flixel.util.FlxColor;
 import openfl.display.BitmapData;
 import openfl.utils.AssetType;
 
-/**
- * A single on-screen touch button.
- *
- * Graphics are generated procedurally by default (`buildGraphic`) so the port
- * needs zero extra art files. If a file called `images/mobile/<id>.png` exists
- * (in the mods folder, the external assets folder or inside the APK) it is used
- * instead, so custom button skins are fully optional.
- *
- * The button does not extend `FlxSprite`; it owns two sprites (background and
- * optional label) which the parent `MobileControls` group adds and destroys.
- * That keeps absolute positioning trivial and every camera/cleanup explicit.
- */
 class TouchButton
 {
 	public var id:String;
 	public var bg:FlxSprite;
 	public var label:FlxText;
 
-	/** Keyboard control name such as `note_left`; resolved when pressed so key remaps apply. */
 	public var control:String = null;
-	/** Fixed key, used when `control` is null (extra buttons). */
 	public var key:FlxKey = FlxKey.NONE;
 
 	public var onDown:Void->Void = null;
@@ -52,7 +38,8 @@ class TouchButton
 	{
 		this.id = id;
 		this.control = control;
-		this.key = key == null ? FlxKey.NONE : key;
+		// على الموبايل key لا يمكن أن يكون null، لذا نستخدم FlxKey.NONE كقيمة افتراضية
+		this.key = (key == null) ? FlxKey.NONE : key;
 		_camera = camera;
 
 		var w:Int = Std.int(Math.max(24, width));
@@ -80,11 +67,6 @@ class TouchButton
 		setAlpha(_baseAlpha);
 	}
 
-	// ------------------------------------------------------------------
-	// Lifecycle
-	// ------------------------------------------------------------------
-
-	/** Called once per frame by MobileControls, before touches are processed. */
 	public function updateFrame():Void
 	{
 		_pressedThisFrame = false;
@@ -94,8 +76,6 @@ class TouchButton
 			releaseKey();
 		}
 
-		// FlxText only knows its final size after its first update, so labels are
-		// centered here instead of in the constructor.
 		if (label != null && bg != null)
 		{
 			label.x = bg.x + (bg.width - label.width) * 0.5;
@@ -128,8 +108,6 @@ class TouchButton
 		if (!isDown) return;
 
 		isDown = false;
-		// A tap that starts and ends on the same frame must still be seen by the
-		// keyboard at least once, otherwise very fast taps would be dropped.
 		if (_pressedThisFrame) _pendingRelease = true;
 		else releaseKey();
 
@@ -137,7 +115,6 @@ class TouchButton
 		refreshVisual();
 	}
 
-	/** Releases the key and drops the sprite references, without destroying the sprites. */
 	public function dispose():Void
 	{
 		releaseKey();
@@ -149,10 +126,6 @@ class TouchButton
 		bg = null;
 		label = null;
 	}
-
-	// ------------------------------------------------------------------
-	// Position / looks
-	// ------------------------------------------------------------------
 
 	public function setPosition(x:Float, y:Float):Void
 	{
@@ -218,12 +191,13 @@ class TouchButton
 			var binds:Array<FlxKey> = ClientPrefs.keyBinds.get(control);
 			if (binds != null && binds.length > 0 && binds[0] != FlxKey.NONE) return binds[0];
 		}
-		return key == null ? FlxKey.NONE : key;
+		// key is already FlxKey, so just return it (default is FlxKey.NONE)
+		return key;
 	}
 
 	function releaseKey():Void
 	{
-		if (_heldKey != null && _heldKey != FlxKey.NONE)
+		if (_heldKey != FlxKey.NONE)
 			VirtualKeyboard.release(_heldKey);
 		_heldKey = FlxKey.NONE;
 	}
@@ -250,10 +224,6 @@ class TouchButton
 		return false;
 	}
 
-	/**
-	 * Draws a dark rounded pad with a white direction chevron (or pause bars).
-	 * Purely procedural: no dependencies, no asset files, readable on any stage.
-	 */
 	public static function buildGraphic(width:Int, height:Int, shape:String):BitmapData
 	{
 		var bmp:BitmapData = new BitmapData(width, height, true, 0x00000000);
@@ -291,7 +261,6 @@ class TouchButton
 			case 'dpad_right':
 				fillTriangle(bmp, cx + size, cy, cx + size * 0.1, cy - size * 0.8, cx + size * 0.1, cy + size * 0.8, markColor);
 			case 'extra', 'ok':
-				// A simple ring so extra buttons stay recognisable next to the arrows.
 				drawRing(bmp, cx, cy, size * 0.95, Math.max(3, size * 0.22), markColor);
 			case 'back':
 				var thickness:Float = Math.max(3, size * 0.24);
