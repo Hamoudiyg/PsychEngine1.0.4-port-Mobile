@@ -1,0 +1,287 @@
+I want you to help me build a clean, lightweight, and stable Android port of Friday Night Funkin' - Psych Engine 1.0.4 targeting modern Android (Android 13 / 14 / 15+ on arm64-v8a).
+
+Follow these core requirements strictly without adding unnecessary bloat or external third-party mobile libraries:
+
+1. Project.xml & Modern Android Build Configuration:
+   - Target `arm64` (`arm64-v8a`) architecture.
+   - Set `target-sdk-version="35"` and `minimum-sdk-version="24"`.
+   - Keep the package name easily customizable (e.g., `com.shadowmario.psychengine`).
+   - Use proper XML entities (`&lt;` and `&gt;`) inside `Project.xml` conditional attributes so XML parsing never fails.
+
+2. External App-Specific Storage (`Android/data/<package_name>/files/`):
+   - Configure the engine to read and write external `mods` and `assets` folders inside the app's external files directory:
+     `/storage/emulated/0/Android/data/<package_name>/files/`
+     (using `lime.system.System.userDirectory` / Android `Context.getExternalFilesDir(null)`, which works cleanly on Android 13+ without requiring `MANAGE_EXTERNAL_STORAGE` while remaining accessible to users via file managers or ADB).
+   - Create a `StorageUtil.hx` helper class initialized at startup (`Main.hx` or `TitleState.hx`) that:
+     * Checks if the `mods` and `assets` folders exist inside the external package path and creates them automatically if missing (along with a default `modsList.txt`).
+     * Preserves reading embedded APK assets via `openfl.utils.Assets` while safely resolving external `mods` and `assets` paths in `Paths.hx` and `Mods.hx` without `sys.FileSystem` crashes on Android.
+
+3. Touch Controls: Hitbox Modes, Extra Buttons, Custom Pad & Direct Menu Touch:
+   - Create a clean, modular mobile controls system under `source/mobile/` using standard HaxeFlixel (`FlxSpriteGroup`, `FlxG.touches`, and `FlxG.mouse` / pointer hits).
+   - Support these gameplay input modes in `PlayState.hx` under `#if mobile`:
+     * `Hitbox`: 4 directional touch zones (`LEFT`, `DOWN`, `UP`, `RIGHT`) with multi-touch support.
+     * `Hitbox Extra Single`: 4 directional zones + 1 extra button mapped to `SPACE` by default (since many FNF mods use Spacebar for mechanics/dodges/special actions), plus optional secondary action support if needed.
+     * `Hitbox Extra Two`: 4 directional zones + 2 extra buttons (`EXTRA_1` and `EXTRA_2`, configurable so one or both can trigger `SPACE` or custom mod/Lua/HScript keys/signals).
+     * `Custom Pad`: a customizable pad layout (`CustomPad.hx`) where button positions/visibility can be loaded or adjusted cleanly without breaking gameplay.
+     * Include a clean `PAUSE` button in the top corner.
+   - Direct Menu Touch & Optional Menu Buttons:
+     * Enable direct screen tap/touch interaction on menu items (for example, tapping directly on `Story Mode`, `Freeplay`, `Options`, or `Mods` in `MainMenuState.hx` selects or enters the option directly without requiring a separate button press).
+     * Also support optional/lightweight menu buttons (`A` to confirm, `B` to back, plus directional arrows when needed) under `#if mobile` so users who prefer tapping on-screen items directly or using buttons both have a smooth experience.
+   - Support generating button graphics procedurally (`BitmapData` / `FlxSprite.makeGraphic`) as a zero-dependency default, while also supporting optional custom button textures if provided.
+   - Wrap all mobile-specific code inside `#if mobile` so desktop builds remain completely unaffected.
+
+4. GLSL -> OpenGL ES Shader Compatibility:
+   - Add safe shader preprocessing in `FlxRuntimeShader` / `Shaders.hx` so that on `#if mobile`:
+     * `#ifdef GL_ES\nprecision mediump float;\n#endif` is automatically injected at the top of Fragment Shaders if not already present.
+     * Shader compilation/initialization is wrapped in `try / catch` blocks so an incompatible desktop shader logs a warning via `trace()` instead of crashing the app on mobile GPUs (Mali / Adreno).
+
+5. Required Output & Workflow:
+   - First, outline the exact list of files in Psych Engine 1.0.4 that need to be created or modified.
+   - Then provide complete, ready-to-use code for each file in order (do NOT truncate code with `// ... rest of code`) with exact file paths matching the Psych Engine 1.0.4 directory layout (`source/backend/...`, `source/states/...`, `source/mobile/...`, `Project.xml`).
+   - If you need to see the exact contents of any original 1.0.4 file from my repository (`Project.xml`, `source/backend/Paths.hx`, `source/backend/Mods.hx`, `source/Main.hx`, `source/states/MainMenuState.hx`, `source/states/PlayState.hx`) before editing it, ask me for those files first instead of guessing older Psych Engine APIs.
+   
+   
+   لعمل بورت كامل ومفصل لـ Psych Engine 1.0.4 إلى Android يتضمن:
+
+دعم Android 13 / 14 / 15+ ومعمارية arm64-v8a.
+
+التخزين في مسار الحزمة الخارجي Android/data/<package_name>/files/ لمجلدي mods وassets (مع بقاء قراءة موارد الـ APK المدمجة).
+
+أنظمة التحكم اللمسية الكاملة: Hitbox، Hitbox Extra Single (مع زر SPACE أو زر إضافي)، Hitbox Extra Two (مع زرين إضافيين)، Custom Pad، زر Pause، بالإضافة إلى تفاعل اللمس المباشر في القوائم (مثل النقر على Story Mode للدخول مباشرة مع بقاء أزرار A / B أو التحكم اللمسي في القوائم).
+
+توافق شادرز GLSL مع OpenGL ES على معالجات الجوال وحماية البناء من الانهيار (try / catch).
+
+هذه هي القائمة الكاملة والشاملة لكل الملفات في هيكل Psych Engine 1.0.4 التي ستحتاج إلى إنشائها أو تعديلها عند تنفيذ بورت متكامل، مقسمة حسب الوظيفة والمسار.
+
+1. ملفات الإعداد والبناء الرئيسية (Root & Build Config)
+Project.xml:
+
+ضبط معمارية arm64، minimum-sdk-version="24"، target-sdk-version="35"، اسم الحزمة (package name)، أذونات الأندرويد، كيانات XML الآمنة (&lt; و&gt;)، وتضمين مجلد source/mobile أو أصول الأزرار إن وُجدت.
+
+android/app/build.gradle (أو قالب Gradle المولّد / المخصص في المشروع إذا كان موجوداً في المستودع):
+
+التحقق من توافق compileSdk وtargetSdk وndk وabiFilters (arm64-v8a) وتبعيات AndroidX/Java المطلوبة لبناء APK/AAB حديث.
+
+android/app/src/main/AndroidManifest.xml (إن وُجد قالب مخصص في المستودع):
+
+التحقق من خصائص التطبيق، الشاشة، أذونات التخزين، ودعم الواجهات على إصدارات Android الحديثة.
+
+2. ملفات نقطة الدخول والتخزين والمسارات والمودات (source/ و source/backend/)
+source/Main.hx:
+
+استدعاء تهيئة مسارات التخزين (StorageUtil.init()) مبكراً قبل بدء الحالات، وتهيئة بيئة الأندرويد/اللمس أو التقاط الأخطاء العامة بأمان.
+
+source/mobile/StorageUtil.hx (ملف جديد):
+
+تحديد مسار الحزمة الخارجي /storage/emulated/0/Android/data/<package_name>/files/ عبر lime.system.System.userDirectory / applicationStorageDirectory.
+
+إنشاء مجلدي mods وassets وملف modsList.txt تلقائياً عند أول تشغيل دون الحاجة لصلاحيات معقدة.
+
+توفير دوال مساعدة لفحص وجود الملفات أو قراءتها بأمان بين التخزين الخارجي وopenfl.utils.Assets المدمج داخل الـ APK.
+
+source/backend/Paths.hx:
+
+تعديل دوال البحث عن الملفات (getPath، getModPath، image، sound، music، video، txt، json، shader، إلخ) بحيث تتحقق أولاً من مسار المود/الملف الخارجي في Android/data/<package_name>/files/، ثم تعود إلى المجلدات المدمجة أو الافتراضية دون استخدام دوال sys.FileSystem التي قد تسبب Crash على مسارات غير موجودة في Android.
+
+source/backend/Mods.hx:
+
+تعديل اكتشاف المودات، قراءة modsList.txt، وتحديد المود النشط (Mods.currentModDirectory) ليقرأ من مجلد mods داخل مسار الحزمة الخارجي على #if mobile.
+
+source/backend/ClientPrefs.hx (وملفات حفظ الخيارات/التقدم مثل source/backend/Highscore.hx وsource/backend/PlayerSettings.hx إن وجد في نسختك):
+
+ضمان حفظ وقراءة ملفات الإعدادات (options / save) في مسار حفظ آمن قابل للكتابة على Android (System.applicationStorageDirectory أو مسار الحزمة) وعدم فشل الحفظ عند إعادة تشغيل اللعبة.
+
+source/backend/Controls.hx:
+
+ربط مدخلات اللمس (Hitbox، SPACE، EXTRA_1، EXTRA_2، أزرار القوائم) بدوال الضغط والإفلات والحالة المستمرة (pressed، justPressed، justReleased) لكي تتعامل PlayState والقوائم مع اللمس كأنه إدخال حقيقي من لوحة المفاتيح.
+
+3. ملفات نظام التحكم اللمسي والـ Hitbox (source/mobile/ وما يرتبط به)
+لتحقيق Hitbox، Hitbox Extra Single (مع زر Space أو زر إضافي)، Hitbox Extra Two (مع زرين إضافيين)، Custom Pad، وزر Pause:
+
+source/mobile/MobileControls.hx (ملف جديد):
+
+الكلاس الرئيسي المنسّق الذي يختار ويبني وضع التحكم المطلوب (HITBOX، HITBOX_EXTRA_SINGLE، HITBOX_EXTRA_TWO، CUSTOM_PAD) ويدير حالة اللمس المتعدد (Multi-touch) وتنظيف الكائنات عند الخروج من الحالة.
+
+source/mobile/Hitbox.hx (ملف جديد):
+
+بناء مناطق الـ Hitbox الأربعة (LEFT، DOWN، UP، RIGHT)، ودعم الأنماط الفرعية Hitbox Extra Single (إضافة زر SPACE / إضافي) وHitbox Extra Two (إضافة زرين إضافيين EXTRA_1 وEXTRA_2 قابلة لتشغيل SPACE أو إشارات/مفاتيح للمودات)، مع توليد رسوميات افتراضية برمجياً أو تحميل صور مخصصة.
+
+source/mobile/CustomPad.hx (ملف جديد):
+
+بناء لوحة تحكم مخصصة (Custom Pad) تقرأ مواقع وأحجام أو إظهار الأزرار من ملف إعداد/JSON داخل مجلد المحرك أو التخزين الخارجي، مع إمكانية تعديلها بسهولة.
+
+source/mobile/TouchButton.hx (أو VirtualButton.hx — ملف جديد):
+
+كلاس زر لمسي مستقل يتتبع اللمس عبر FlxG.touches، يحدّث حالته (NORMAL، PRESSED، HIGHLIGHT)، يدعم اللمس المتعدد لكل إصبع على حدة، ويعرض نصاً أو صورة.
+
+source/mobile/MobilePauseButton.hx (أو دمج زر Pause داخل MobileControls.hx):
+
+زر PAUSE واضح في الزاوية لفتح قائمة الإيقاف المؤقت (PauseSubState) بلمسة واحدة على الهاتف.
+
+4. ملفات السكربتات والمودات والـ Shaders (source/psychlua/، source/funkin/ أو source/backend/، source/objects/)
+source/psychlua/FunkinLua.hx (و source/psychlua/HScript.hx / source/psychlua/CustomSubstate.hx حسب تسمية ملفات السكربت في 1.0.4):
+
+تعريض حالة أزرار اللمس الإضافية (space، extra1، extra2، أو دوال فحص اللمس) للسكربتات حتى تستفيد المودات التي تعتمد على SPACE أو الأزرار الإضافية في Hitbox Extra Single وHitbox Extra Two.
+
+source/objects/FlxRuntimeShader.hx وsource/backend/Shaders.hx (وأي كلاس آخر يجمع/يحمّل الشادرز في نسختك):
+
+حقن #ifdef GL_ES \n precision mediump float; \n #endif في بداية كود الـ Fragment Shader عند البناء للأندرويد إذا لم يكن معرّفاً مسبقاً.
+
+إحاطة تجميع الشادرز وتطبيقها بـ try / catch حتى لا ينهار التطبيق (Crash) عند مواجهة شادر غير متوافق مع OpenGL ES على معالجات الجوال.
+
+5. ملفات الحالات والقوائم واللعب (source/backend/ و source/states/ و source/substates/)
+source/backend/MusicBeatState.hx (و source/backend/MusicBeatSubstate.hx إن لزم):
+
+تهيئة/إدارة عناصر اللمس المشتركة عبر الحالات، وإتاحة دعم التنقل أو الرجوع باللمس عند الحاجة.
+
+source/states/TitleState.hx:
+
+التأكد من اكتمال تهيئة التخزين والمودات (StorageUtil وMods) قبل تحميل البيانات، ودعم الانتقال باللمس/النقر المباشر على الشاشة على #if mobile.
+
+source/states/MainMenuState.hx:
+
+التفاعل المباشر باللمس على الخيارات: ربط النقر/اللمس المباشر على عناصر القائمة (Story Mode، Freeplay، Options، Mods، Credits، إلخ) بحيث تحديد العنصر أو النقر عليه مباشرة يدخلك إليه بسلاسة دون إجبارك على زر منفصل، مع إبقاء دعم الأزرار اللمسية (A / B / الأسهم) إن رغبت في تفعيلها.
+
+source/states/StoryMenuState.hx:
+
+دعم النقر/اللمس المباشر على الأسابيع (Weeks) وزر الدخول (Enter / Play) وتغيير الصعوبة، مع إظهار/إخفاء عناصر التحكم اللمسية حسب وضع الإدخال.
+
+source/states/FreeplayState.hx:
+
+دعم النقر/اللمس المباشر على الأغاني في القائمة، وتغيير الصعوبة، وتشغيل الأغنية باللمس، مع دعم أزرار التحكم اللمسية.
+
+source/states/PlayState.hx:
+
+إنشاء وإضافة MobileControls (Hitbox / Hitbox Extra Single / Hitbox Extra Two / Custom Pad) وزر Pause داخل طبقة (camOther أو camHUD حسب ترتيب الكاميرات في 1.0.4)، وربط إشارات الضغط (LEFT, DOWN, UP, RIGHT, SPACE, EXTRA_1, EXTRA_2) بنظام إدخال الملاحظات (Notes) وميكانيكيات المودات، مع تنظيف الكائنات في destroy().
+
+source/substates/PauseSubState.hx وsource/substates/GameOverSubstate.hx وsource/substates/GameplayChangersSubstate.hx (وأي SubState تفاعلي):
+
+دعم النقر/اللمس المباشر على خيارات الإيقاف المؤقت (Resume، Restart Song، Exit to Menu) وشاشة Game Over (Retry، Exit) حتى لا يعلق اللاعب في القوائم الفرعية على شاشة اللمس.
+
+source/options/OptionsState.hx (و source/options/BaseOptionsMenu.hx):
+
+إضافة خيارات التحكم باللمس على الأندرويد (اختيار نمط التحكم: Hitbox، Hitbox Extra Single، Hitbox Extra Two، Custom Pad، شفافية الأزرار، وتخصيص Extra 1 / Extra 2 كـ Space أو غيره) ودعم اللمس المباشر على الخيارات.
+
+ترتيب التنفيذ العملي الموصى به حتى لا تتوه في الملفات:
+البناء والتخزين أولاً: Project.xml + StorageUtil.hx + Main.hx + Paths.hx + Mods.hx (للتأكد أن اللعبة تُبنى وتقرأ Android/data/<package_name>/files/mods وassets وتفتح على الهاتف).
+
+الشادرز والاستقرار: FlxRuntimeShader.hx / Shaders.hx (لمنع الانهيارات الرسومية على OpenGL ES).
+
+التحكم اللمسي والـ Hitbox: TouchButton.hx + Hitbox.hx + CustomPad.hx + MobileControls.hx + Controls.hx + PlayState.hx + OptionsState.hx.
+
+اللمس المباشر في القوائم: MainMenuState.hx + StoryMenuState.hx + FreeplayState.hx + PauseSubState.hx + GameOverSubstate.hx.
+
+
+
+
+
+
+هذه هي الملفات الإضافية التي قد تحتاج إلى تعديلها أو إضافتها أيضاً حتى لا يفوتك أي شيء:
+
+1. ملفات المودات والقوائم الإضافية في 1.0.4
+source/states/ModsMenuState.hx (أو مسار شاشة إدارة المودات في 1.0.4):
+
+لتفعيل/تعطيل المودات، تغيير ترتيبها، أو إعادة تحميل مجلد mods الموجود داخل Android/data/<package_name>/files/mods عبر النقر/اللمس المباشر على الهاتف.
+
+source/states/CreditsState.hx وsource/states/editors/MasterEditorMenu.hx (وواجهات المحررات ChartingState.hx / CharacterEditorState.hx إن كنت ستفتحها على الجوال):
+
+دعم اللمس المباشر أو الرجوع الآمن دون تعليق إذا تم فتحها على شاشة لمس، أو منع فتح بعض المحررات الثقيلة على الأندرويد إذا لم تكن مدعومة لمسياً.
+
+source/substates/Prompt.hx وsource/substates/ResetScoreSubstate.hx وsource/substates/GameplayChangersSubstate.hx:
+
+نوافذ تأكيد أو خيارات فرعية؛ إذا ضغط المستخدم على خيار يحذف أو يؤكد شيئاً على الهاتف ولم يكن يدعم اللمس المباشر، قد يواجه صعوبة في التأكيد أو الإلغاء.
+
+2. ملفات الميكانيكيات، الأنظمة، ومزامنة الإدخال داخل PlayState
+في Psych Engine 1.0.4، منطق اللعب لا يكون كله داخل ملف واحد؛ أحياناً ينقسم إلى ملفات مساعدة مثل:
+
+source/objects/Note.hx وsource/objects/StrumNote.hx (أو ما يقابلها في 1.0.4):
+
+التأكد من عدم وجود افتراضات مبنية على الكيبورد فقط إذا كان هناك سلوك بصري أو إدخال مرتبط بالأسهم/المفاتيح.
+
+source/backend/Achievements.hx (إن وجد في نسختك):
+
+التحقق من حفظ الإنجازات (save / json) في مسار حفظ آمن قابل للكتابة على Android وليس داخل مسار قراءة فقط.
+
+source/backend/WeekData.hx وsource/backend/Song.hx:
+
+التأكد من أن قراءة ملفات الأسابيع والأغاني من مجلدات mods وassets الخارجية في Android/data/<package_name>/files/ تعمل دون الاعتماد على دوال نظام ملفات تفترض مسار سطح المكتب.
+
+3. ملفات الشادرز وخطوط الرسوميات الإضافية
+source/backend/Init.hx أو source/backend/CoolUtil.hx:
+
+دوال مساعدة مشتركة لقراءة النصوص/الملفات أو التحقق من المنصة؛ أحياناً يُستدعى منها فحص وجود ملفات أو مسارات قبل تمريرها إلى Paths.hx أو Mods.hx.
+
+أي كلاس آخر يورّث من FlxShader أو ShaderFilter مباشرة في المشروع خارج FlxRuntimeShader.hx وShaders.hx:
+
+لأن بعض المودات أو المحركات الفرعية تنشئ ShaderFilter مباشرة على الكاميرات (camGame, camHUD, camOther)، وقد يحتاج لحماية try / catch أو ضبط الدقة على OpenGL ES.
+
+4. ملفات التخصيص والمحرر لـ Custom Pad وExtra Buttons
+إذا أردت أن يعدّل المستخدم أو المودّات مواضع الأزرار في Custom Pad أو يختار وظيفة Extra 1 وExtra 2 داخل اللعبة:
+
+source/mobile/CustomPadState.hx (أو MobileControlsSubstate.hx — ملف جديد اختياري):
+
+واجهة بسيطة لسحب الأزرار وتغيير مواقعها وحفظها في ملف إعداد داخل Android/data/<package_name>/files/ لتعمل مع نمط Custom Pad.
+
+الخلاصة
+الملفات الأساسية الإلزامية هي التي ذكرتها في الرد السابق (Project.xml، Main.hx، StorageUtil.hx، Paths.hx، Mods.hx، ClientPrefs.hx، Controls.hx، PlayState.hx، MainMenuState.hx، PauseSubState.hx، GameOverSubstate.hx، وكلاسات الـ mobile/ والشادرز).
+
+الملفات الإضافية أعلاه تكمل التجربة في بقية الشاشات (ModsMenuState، FreeplayState، StoryMenuState، OptionsState، WeekData، Song، ومحرر Custom Pad).
+
+
+
+
+
+
+البدء بإنشاء الملفات الجديدة أولاً ثم تعديل الملفات الموجودة بالترتيب هو الأسلوب الأنظف والأكثر أماناً، لأن الملفات المعدّلة (مثل Main.hx وPaths.hx وPlayState.hx) ستستدعي الكلاسات الجديدة مباشرة دون وجود مراجع ناقصة أثناء التعديل.
+
+الترتيب العملي الصحيح للتنفيذ يكون كالتالي:
+
+المرحلة 1: إنشاء الملفات الجديدة أولاً (source/mobile/)
+نبدأ بإنشاء الأدوات المستقلة التي لا تعتمد على تعديل ملفات المحرك الأصلية:
+
+source/mobile/StorageUtil.hx: تهيئة مسار الحزمة الخارجي Android/data/<package_name>/files/ وإنشاء مجلدي mods وassets وملف modsList.txt بأمان على Android الحديث.
+
+source/mobile/TouchButton.hx: كلاس الزر اللمسي الأساسي (يدعم FlxG.touches، اللمس المتعدد، والرسوميات البرمجية أو الصور).
+
+source/mobile/Hitbox.hx: بناء مناطق الـ Hitbox الأربعة (LEFT، DOWN، UP، RIGHT) مع دعم الأنماط:
+
+Hitbox العادي.
+
+Hitbox Extra Single (مع زر SPACE أو زر إضافي).
+
+Hitbox Extra Two (مع زرين إضافيين EXTRA_1 وEXTRA_2 قابلة لتشغيل SPACE أو إشارات المودات).
+
+source/mobile/CustomPad.hx: بناء لوحة التحكم المخصصة (Custom Pad) وتحميل مواقع الأزرار وحالتها.
+
+source/mobile/MobileControls.hx: المنسّق الرئيسي الذي يجمع أنماط التحكم (Hitbox، Hitbox Extra Single، Hitbox Extra Two، Custom Pad) وزر PAUSE ويدير دورة حياتها وتنظيفها.
+
+source/mobile/CustomPadState.hx (اختياري): واجهة تعديل مواقع الأزرار في Custom Pad على الهاتف.
+
+المرحلة 2: تعديل إعدادات البناء والتخزين والـ Shaders
+بعد وجود الكلاسات الجديدة، نهيّئ المحرك ليبني على Android الحديث ويقرأ من مسار الحزمة ويحمّل الشادرز بأمان:
+
+Project.xml (وملفات build.gradle / AndroidManifest.xml إن وُجدت): ضبط arm64، minimum-sdk-version="24"، target-sdk-version="35"، اسم الحزمة، وكيانات XML الصحيحة (&lt; و&gt;).
+
+source/Main.hx: استدعاء StorageUtil.init() مبكراً عند بدء تشغيل اللعبة.
+
+source/backend/Paths.hx وsource/backend/Mods.hx (وsource/backend/WeekData.hx / source/backend/Song.hx عند الحاجة): ربط قراءة mods وassets بمسار الحزمة في Android/data/<package_name>/files/ مع الحفاظ على موارد الـ APK المدمجة دون تعطل.
+
+source/backend/ClientPrefs.hx (والإنجازات/الحفظ إن وجد): حفظ الإعدادات والتقدم في مسار آمن قابل للكتابة على Android.
+
+source/objects/FlxRuntimeShader.hx وsource/backend/Shaders.hx: حقن precision mediump float; في OpenGL ES وتغليف التجميع بـ try / catch لتفادي انهيار الشادرز على معالجات الهواتف.
+
+المرحلة 3: ربط التحكم اللمسي في اللعب والإعدادات
+source/backend/Controls.hx: ربط أزرار اللمس (LEFT، DOWN، UP، RIGHT، SPACE، EXTRA_1، EXTRA_2) بنظام الإدخال.
+
+source/psychlua/FunkinLua.hx وsource/psychlua/HScript.hx (حسب الملفات في 1.0.4): إتاحة حالة space والأزرار الإضافية للسكربتات.
+
+source/states/PlayState.hx: إضافة MobileControls وزر Pause وربطها باللعب وتنظيفها عند الخروج.
+
+source/options/OptionsState.hx (وsource/options/BaseOptionsMenu.hx): إضافة خيارات اختيار نوع الـ Hitbox / Custom Pad والشفافية وتخصيص الأزرار الإضافية.
+
+المرحلة 4: تفعيل النقر واللمس المباشر في القوائم والشاشات الفرعية
+source/backend/MusicBeatState.hx وsource/states/TitleState.hx: دعم اللمس المباشر وتهيئة البداية.
+
+source/states/MainMenuState.hx: النقر المباشر على الخيارات مثل Story Mode وFreeplay وOptions وMods للدخول الفوري.
+
+source/states/StoryMenuState.hx»، source/states/FreeplayState.hx»، source/states/ModsMenuState.hx»، وsource/substates/PauseSubState.hx / GameOverSubstate.hx: تفعيل اللمس المباشر في بقية القوائم والنوافذ الفرعية.
