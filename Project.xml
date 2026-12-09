@@ -73,7 +73,7 @@
 	     lowest version with a usable OpenGL ES 2.0/3.0 driver stack.
 	     Conditional attributes only ever use XML-safe text (|| and &amp;&amp;), never raw < or >,
 	     so the file can never fail to parse because of a comparison. -->
-	<android minimum-sdk-version="24" target-sdk-version="35" if="android" />
+	<android minimum-sdk-version="24" target-sdk-version="34" if="android" />
 
 	<!--Switch-specific-->
 	<window if="switch" orientation="landscape" fullscreen="true" width="0" height="0" resizable="true" />
