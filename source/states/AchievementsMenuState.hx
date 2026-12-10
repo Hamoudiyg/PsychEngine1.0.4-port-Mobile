@@ -4,6 +4,9 @@ import flixel.FlxObject;
 import flixel.util.FlxSort;
 import objects.Bar;
 import flixel.math.FlxPoint;
+#if mobile
+import flixel.input.touch.FlxTouch;
+#end
 
 #if ACHIEVEMENTS_ALLOWED
 class AchievementsMenuState extends MusicBeatState
@@ -97,7 +100,7 @@ class AchievementsMenuState extends MusicBeatState
 		box.alpha = 0.6;
 		box.scrollFactor.set();
 		add(box);
-		
+
 		nameText = new FlxText(50, box.y + 10, FlxG.width - 100, "", 32);
 		nameText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
 		nameText.scrollFactor.set();
@@ -110,7 +113,7 @@ class AchievementsMenuState extends MusicBeatState
 		progressBar.screenCenter(X);
 		progressBar.scrollFactor.set();
 		progressBar.enabled = false;
-		
+
 		progressTxt = new FlxText(50, progressBar.y - 6, FlxG.width - 100, "", 32);
 		progressTxt.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		progressTxt.scrollFactor.set();
@@ -120,10 +123,10 @@ class AchievementsMenuState extends MusicBeatState
 		add(progressTxt);
 		add(descText);
 		add(nameText);
-		
+
 		_changeSelection();
 		super.create();
-		
+
 		FlxG.camera.follow(camFollow, null, 0.15);
 		FlxG.camera.scroll.y = -FlxG.height;
 	}
@@ -183,7 +186,7 @@ class AchievementsMenuState extends MusicBeatState
 			{
 				var oldRow:Int = Math.floor(curSelected / MAX_PER_ROW);
 				var rowSize:Int = Std.int(Math.min(MAX_PER_ROW, options.length - oldRow * MAX_PER_ROW));
-				
+
 				curSelected += add;
 				var curRow:Int = Math.floor(curSelected / MAX_PER_ROW);
 				if(curSelected >= options.length) curRow++;
@@ -219,7 +222,7 @@ class AchievementsMenuState extends MusicBeatState
 					_changeSelection();
 				}
 			}
-			
+
 			if(controls.RESET && (options[curSelected].unlocked || options[curSelected].curProgress > 0))
 			{
 				openSubState(new ResetAchievementSubstate());
@@ -293,14 +296,14 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 		text.screenCenter(X);
 		text.scrollFactor.set();
 		add(text);
-		
+
 		var state:AchievementsMenuState = cast FlxG.state;
 		var text:FlxText = new FlxText(50, text.y + 90, FlxG.width - 100, state.options[state.curSelected].displayName, 40);
 		text.setFormat(Paths.font("vcr.ttf"), 40, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		text.scrollFactor.set();
 		text.borderSize = 2;
 		add(text);
-		
+
 		yesText = new Alphabet(0, text.y + 120, Language.getPhrase('Yes'), true);
 		yesText.screenCenter(X);
 		yesText.x -= 200;
@@ -315,16 +318,49 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 		updateOptions();
 	}
 
+	function confirmResetSelection():Void
+	{
+		if(onYes)
+		{
+			var state:AchievementsMenuState = cast FlxG.state;
+			var option:Dynamic = state.options[state.curSelected];
+
+			Achievements.variables.remove(option.name);
+			Achievements.achievementsUnlocked.remove(option.name);
+			option.unlocked = false;
+			option.curProgress = 0;
+			option.name = state.nameText.text = '???';
+			if(option.maxProgress > 0) state.progressTxt.text = '0 / ' + option.maxProgress;
+			state.grpOptions.members[state.curSelected].loadGraphic(Paths.image('achievements/lockedachievement'));
+			state.grpOptions.members[state.curSelected].antialiasing = ClientPrefs.data.antialiasing;
+
+			if(state.progressBar.visible)
+			{
+				if(state.barTween != null) state.barTween.cancel();
+				state.barTween = FlxTween.tween(state.progressBar, {percent: 0}, 0.5, {ease: FlxEase.quadOut,
+					onComplete: function(twn:FlxTween) state.progressBar.updateBar(),
+					onUpdate: function(twn:FlxTween) state.progressBar.updateBar()
+				});
+			}
+			Achievements.save();
+			FlxG.save.flush();
+
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+		}
+		close();
+	}
+
 	override function update(elapsed:Float)
 	{
+		var touchConfirm:Bool = false;
 		#if mobile
 		// دعم اللمس للـ Yes/No
 		var list:Array<FlxTouch> = FlxG.touches.list;
 		if (list != null) {
 			for (touch in list) {
 				if (touch != null && touch.justPressed) {
-					if (touch.overlaps(yesText)) { onYes = true; updateOptions(); controls.ACCEPT = true; }
-					else if (touch.overlaps(noText)) { onYes = false; updateOptions(); controls.ACCEPT = true; }
+					if (touch.overlaps(yesText)) { onYes = true; updateOptions(); touchConfirm = true; break; }
+					else if (touch.overlaps(noText)) { onYes = false; updateOptions(); touchConfirm = true; break; }
 				}
 			}
 		}
@@ -344,36 +380,9 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 			updateOptions();
 		}
 
-		if(controls.ACCEPT)
+		if(controls.ACCEPT || touchConfirm)
 		{
-			if(onYes)
-			{
-				var state:AchievementsMenuState = cast FlxG.state;
-				var option:Dynamic = state.options[state.curSelected];
-
-				Achievements.variables.remove(option.name);
-				Achievements.achievementsUnlocked.remove(option.name);
-				option.unlocked = false;
-				option.curProgress = 0;
-				option.name = state.nameText.text = '???';
-				if(option.maxProgress > 0) state.progressTxt.text = '0 / ' + option.maxProgress;
-				state.grpOptions.members[state.curSelected].loadGraphic(Paths.image('achievements/lockedachievement'));
-				state.grpOptions.members[state.curSelected].antialiasing = ClientPrefs.data.antialiasing;
-
-				if(state.progressBar.visible)
-				{
-					if(state.barTween != null) state.barTween.cancel();
-					state.barTween = FlxTween.tween(state.progressBar, {percent: 0}, 0.5, {ease: FlxEase.quadOut,
-						onComplete: function(twn:FlxTween) state.progressBar.updateBar(),
-						onUpdate: function(twn:FlxTween) state.progressBar.updateBar()
-					});
-				}
-				Achievements.save();
-				FlxG.save.flush();
-
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-			}
-			close();
+			confirmResetSelection();
 			return;
 		}
 	}

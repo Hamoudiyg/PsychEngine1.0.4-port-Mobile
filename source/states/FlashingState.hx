@@ -3,6 +3,9 @@ package states;
 import flixel.FlxSubState;
 import flixel.effects.FlxFlicker;
 import lime.app.Application;
+#if mobile
+import flixel.input.touch.FlxTouch;
+#end
 
 class FlashingState extends MusicBeatState
 {
@@ -45,6 +48,31 @@ class FlashingState extends MusicBeatState
 		});
 	}
 
+	function confirmSelection(back:Bool):Void
+	{
+		leftState = true;
+		FlxTransitionableState.skipNextTransIn = true;
+		FlxTransitionableState.skipNextTransOut = true;
+		if(!back) {
+			ClientPrefs.data.flashing = !isYes;
+			ClientPrefs.saveSettings();
+			FlxG.sound.play(Paths.sound('confirmMenu'));
+			final button = texts.members[isYes ? 1 : 2];
+			FlxFlicker.flicker(button, 1, 0.1, false, true, function(flk:FlxFlicker) {
+				new FlxTimer().start(0.5, function (tmr:FlxTimer) {
+					FlxTween.tween(texts, {alpha: 0}, 0.2, {
+						onComplete: (_) -> MusicBeatState.switchState(new TitleState())
+					});
+				});
+			});
+		} else {
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+			FlxTween.tween(texts, {alpha: 0}, 1, {
+				onComplete: (_) -> MusicBeatState.switchState(new TitleState())
+			});
+		}
+	}
+
 	override function update(elapsed:Float)
 	{
 		if(leftState) {
@@ -52,6 +80,7 @@ class FlashingState extends MusicBeatState
 			return;
 		}
 
+		var touchConfirmed:Bool = false;
 		#if mobile
 		var list:Array<FlxTouch> = FlxG.touches.list;
 		if (list != null) {
@@ -60,11 +89,13 @@ class FlashingState extends MusicBeatState
 					if (touch.overlaps(texts.members[1])) { // Yes
 						isYes = true;
 						updateItems();
-						controls.ACCEPT = true;
+						touchConfirmed = true;
+						break;
 					} else if (touch.overlaps(texts.members[2])) { // No
 						isYes = false;
 						updateItems();
-						controls.ACCEPT = true;
+						touchConfirmed = true;
+						break;
 					}
 				}
 			}
@@ -77,28 +108,8 @@ class FlashingState extends MusicBeatState
 			isYes = !isYes;
 			updateItems();
 		}
-		if (controls.ACCEPT || back) {
-			leftState = true;
-			FlxTransitionableState.skipNextTransIn = true;
-			FlxTransitionableState.skipNextTransOut = true;
-			if(!back) {
-				ClientPrefs.data.flashing = !isYes;
-				ClientPrefs.saveSettings();
-				FlxG.sound.play(Paths.sound('confirmMenu'));
-				final button = texts.members[isYes ? 1 : 2];
-				FlxFlicker.flicker(button, 1, 0.1, false, true, function(flk:FlxFlicker) {
-					new FlxTimer().start(0.5, function (tmr:FlxTimer) {
-						FlxTween.tween(texts, {alpha: 0}, 0.2, {
-							onComplete: (_) -> MusicBeatState.switchState(new TitleState())
-						});
-					});
-				});
-			} else {
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-				FlxTween.tween(texts, {alpha: 0}, 1, {
-					onComplete: (_) -> MusicBeatState.switchState(new TitleState())
-				});
-			}
+		if (controls.ACCEPT || touchConfirmed || back) {
+			confirmSelection(back && !controls.ACCEPT && !touchConfirmed);
 		}
 		super.update(elapsed);
 	}

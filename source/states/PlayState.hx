@@ -1695,18 +1695,16 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
-
 		#if mobile
 		if (mobileControls != null)
+		{
+			var canPlayTouch:Bool = startedCountdown && !paused && !inCutscene && !isDead && !endingSong;
+			mobileControls.setInputActive(canPlayTouch);
+			// 1) امسح justPressed/justReleased من الإطار السابق
+			Controls.mobileClearTransient();
+			// 2) عالج اللمس الآن حتى يراها keysCheck() في نفس الإطار
 			mobileControls.processTouches();
-		#end
-
-		#if mobile
-		// 1) امسح justPressed/justReleased من الإطار السابق
-		Controls.mobileClearTransient();
-		// 2) حدّث أزرار اللمس الآن حتى يراها keysCheck() في نفس الإطار
-		if (mobileControls != null && startedCountdown && !paused && !inCutscene && !isDead && !endingSong)
-			mobileControls.updateInput(elapsed);
+		}
 		#end
 
 		if(!inCutscene && !paused && !freezeCamera) {

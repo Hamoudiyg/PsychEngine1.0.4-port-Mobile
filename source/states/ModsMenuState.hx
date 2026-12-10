@@ -310,10 +310,11 @@ class ModsMenuState extends MusicBeatState
 
 		#if mobile
 		// النقر على المودات في القائمة اليسرى لتحديدها
-		if (FlxG.touches.justPressed) {
+		var firstTouch = FlxG.touches.getFirstJustPressed();
+		if (firstTouch != null) {
 			for (i in 0...modsGroup.members.length) {
 				var mod = modsGroup.members[i];
-				if (mod.visible && FlxG.touches.getFirst().overlaps(mod)) {
+				if (mod != null && mod.visible && firstTouch.overlaps(mod)) {
 					curSelectedMod = i;
 					changeSelectedMod();
 					break;

@@ -41,7 +41,7 @@ class ErrorState extends MusicBeatState
 
 		#if mobile
 		// النقر في أي مكان يعمل كـ Accept
-		if (FlxG.touches.justPressed || FlxG.mouse.justPressed) {
+		if (FlxG.touches.getFirstJustPressed() != null || FlxG.mouse.justPressed) {
 			if (acceptCallback != null) acceptCallback();
 			else if (backCallback != null) backCallback();
 		}
