@@ -158,7 +158,7 @@ jobs:
           haxelib setup C:/haxelib
           haxelib install hxcpp --skip-dependencies
           haxelib run hxcpp
-          ."setup/windows.bat"
+          call setup\windows.bat
         shell: cmd
 
       - name: Install Git hxcpp
