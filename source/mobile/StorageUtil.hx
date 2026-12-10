@@ -95,7 +95,7 @@ class StorageUtil
 	public static function hasStoragePermission():Bool {
 		#if (android && lime)
 		try {
-			var sdkIntField = JNI.createStaticField('android/os/Build$VERSION', 'SDK_INT', 'I');
+			var sdkIntField = JNI.createStaticField('android/os/Build$$VERSION', 'SDK_INT', 'I');
 			var sdkInt:Int = sdkIntField != null ? sdkIntField.get() : 0;
 			if (sdkInt >= 30) {
 				var isManager = JNI.createStaticMethod('android/os/Environment', 'isExternalStorageManager', '()Z', true);
