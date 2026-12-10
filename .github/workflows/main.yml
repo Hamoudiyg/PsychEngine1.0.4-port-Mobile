@@ -88,24 +88,61 @@ jobs:
             "${JAVA_HOME}" | haxelib run lime setup android
           haxelib run lime config
 
-      - name: Patch Lime Android Gradle Template
+      - name: Patch Lime Android Gradle Template for AGP 8
         run: |
           PKG_NAME="com.hamoudiyg.psychengine"
-          while IFS= read -r lib_dir; do
-            [ -d "$lib_dir" ] || continue
-            while IFS= read -r -d '' gradle_file; do
-              if grep -q "android {" "$gradle_file" && ! grep -q "namespace" "$gradle_file"; then
-                sed -i "s/android {/android {\n    namespace \"$PKG_NAME\"/" "$gradle_file"
-              fi
-              sed -i "s/::APP_PACKAGE::/$PKG_NAME/g" "$gradle_file"
-            done < <(find "$lib_dir" -path "*/android/*/app/build.gradle" -print0 2>/dev/null)
-          done < <(haxelib path lime | grep -v '^-')
+          
+          # العثور على مسار Lime
+          LIME_PATH=$(haxelib path lime | head -n 1 | sed 's/ *$//')
+          
+          if [ -z "$LIME_PATH" ]; then
+            echo "Error: Could not find Lime path"
+            exit 1
+          fi
+          
+          # 1. تعديل الملف الرئيسي (Root) لإجبار جميع الوحدات على استخدام Namespace
+          ROOT_GRADLE="$LIME_PATH/templates/android/build.gradle"
+          if [ -f "$ROOT_GRADLE" ]; then
+            echo "Found root build.gradle template: $ROOT_GRADLE"
+            if ! grep -q "Fix for AGP 8" "$ROOT_GRADLE"; then
+              cat << 'EOF' >> "$ROOT_GRADLE"
+
+          // Fix for AGP 8.0+: Automatically assign namespaces to all subprojects
+          subprojects { proj ->
+              proj.plugins.withId('com.android.application') {
+                  proj.android.namespace = proj.android.namespace ?: "com.hamoudiyg.psychengine"
+              }
+              proj.plugins.withId('com.android.library') {
+                  proj.android.namespace = proj.android.namespace ?: "org.haxe.extension"
+              }
+          }
+          EOF
+              echo "Successfully patched root build.gradle"
+            else
+              echo "Root build.gradle already patched"
+            fi
+          else
+            echo "Warning: Could not find root build.gradle template at $ROOT_GRADLE"
+          fi
+          
+          # 2. تعديل ملف التطبيق الرئيسي (App) كإجراء احتياطي
+          APP_GRADLE="$LIME_PATH/templates/android/app/build.gradle"
+          if [ -f "$APP_GRADLE" ]; then
+             if ! grep -q "namespace" "$APP_GRADLE"; then
+                 sed -i "s/android {/android {\n    namespace \"$PKG_NAME\"/" "$APP_GRADLE"
+                 echo "Patched app build.gradle template"
+             fi
+          fi
 
       - name: Skip SScript setup mode
         run: echo 'oy9:showMacroty8:loopCosti25y10:includeAllfg' >> ~/settings.cocoa
 
       - name: Create Version Tag
         run: echo "${{github.run_id}}" > VERSION
+
+      # تنظيف مجلد البناء لضمان تطبيق التعديلات الجديدة
+      - name: Clean Android Build
+        run: haxelib run lime clean android
 
       - name: Compile Android APK (arm64)
         run: haxelib run lime build Project.xml android -arm64 --app-version="4.0.0-${{ github.run_id }}" -D officialBuild
