@@ -14,6 +14,9 @@ import options.ModSettingsSubState;
 
 import openfl.display.BitmapData;
 import lime.utils.Assets;
+#if mobile
+import flixel.input.touch.FlxTouch;
+#end
 
 class ModsMenuState extends MusicBeatState
 {
@@ -310,15 +313,21 @@ class ModsMenuState extends MusicBeatState
 
 		#if mobile
 		// النقر على المودات في القائمة اليسرى لتحديدها
-		var firstTouch = FlxG.touches.getFirstJustPressed();
-		if (firstTouch != null) {
-			for (i in 0...modsGroup.members.length) {
-				var mod = modsGroup.members[i];
-				if (mod != null && mod.visible && firstTouch.overlaps(mod)) {
-					curSelectedMod = i;
-					changeSelectedMod();
-					break;
+		var touchList:Array<FlxTouch> = FlxG.touches.list;
+		if (touchList != null) {
+			var selectedByTouch:Bool = false;
+			for (touch in touchList) {
+				if (touch == null || !touch.justPressed) continue;
+				for (i in 0...modsGroup.members.length) {
+					var mod = modsGroup.members[i];
+					if (mod != null && mod.visible && touch.overlaps(mod)) {
+						curSelectedMod = i;
+						changeSelectedMod();
+						selectedByTouch = true;
+						break;
+					}
 				}
+				if (selectedByTouch) break;
 			}
 		}
 		#end
