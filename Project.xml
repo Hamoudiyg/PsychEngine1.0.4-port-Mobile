@@ -34,9 +34,13 @@
 	<architecture name="arm64" if="android" />
 	<android minimum-sdk-version="24" target-sdk-version="35" if="android" />
 
-	<!-- إعدادات Gradle -->
-	<config:android gradle-version="7.6.3" if="android" />
-	<config:android gradle-plugin="7.4.2" if="android" />
+	<!-- 
+		إعدادات Gradle المُحدثة: 
+		لقد قمنا بترقية الإصدارات لتتوافق مع Android 15 (API 35)
+		Gradle: 8.7 | AGP: 8.6.0
+	-->
+	<config:android gradle-version="8.7" if="android" />
+	<config:android gradle-plugin="8.6.0" if="android" />
 	<config:android useAndroidX="true" if="android" />
 	<config:android enableJetifier="true" if="android" />
 
