@@ -41,7 +41,6 @@ class NoteOffsetState extends MusicBeatState
 		DiscordClient.changePresence("Delay/Combo Offset Menu", null);
 		#end
 
-		// Cameras
 		camGame = initPsychCamera();
 
 		camHUD = new FlxCamera();
@@ -57,11 +56,9 @@ class NoteOffsetState extends MusicBeatState
 		persistentUpdate = true;
 		FlxG.sound.pause();
 
-		// Stage
 		Paths.setCurrentLevel(stageDirectory);
 		new BackgroundStage();
 
-		// Characters
 		gf = new Character(400, 130, 'gf');
 		gf.x += gf.positionArray[0];
 		gf.y += gf.positionArray[1];
@@ -72,7 +69,6 @@ class NoteOffsetState extends MusicBeatState
 		add(gf);
 		add(boyfriend);
 
-		// Combo stuff
 		coolText = new FlxText(0, 0, 0, '', 32);
 		coolText.screenCenter();
 		coolText.x = FlxG.width * 0.35;
@@ -114,7 +110,6 @@ class NoteOffsetState extends MusicBeatState
 
 		repositionCombo();
 
-		// Note delay stuff
 		beatText = new Alphabet(0, 0, Language.getPhrase('delay_beat_hit', 'Beat Hit!'), true);
 		beatText.setScale(0.6, 0.6);
 		beatText.x += 260;
@@ -142,8 +137,6 @@ class NoteOffsetState extends MusicBeatState
 
 		add(timeBar);
 		add(timeTxt);
-
-		///////////////////////
 
 		var blackBox:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, 40, FlxColor.BLACK);
 		blackBox.scrollFactor.set();
@@ -196,11 +189,9 @@ class NoteOffsetState extends MusicBeatState
 
 		if(controls.controllerMode != _lastControllerMode)
 		{
-			//trace('changed controller mode');
 			FlxG.mouse.visible = !controls.controllerMode;
 			controllerPointer.visible = controls.controllerMode;
 
-			// changed to controller mid state
 			if(controls.controllerMode)
 			{
 				var mousePos = FlxG.mouse.getScreenPosition(camHUD);
@@ -253,22 +244,14 @@ class NoteOffsetState extends MusicBeatState
 						{
 							switch(i)
 							{
-								case 0:
-									ClientPrefs.data.comboOffset[0] -= addNum;
-								case 1:
-									ClientPrefs.data.comboOffset[0] += addNum;
-								case 2:
-									ClientPrefs.data.comboOffset[1] += addNum;
-								case 3:
-									ClientPrefs.data.comboOffset[1] -= addNum;
-								case 4:
-									ClientPrefs.data.comboOffset[2] -= addNum;
-								case 5:
-									ClientPrefs.data.comboOffset[2] += addNum;
-								case 6:
-									ClientPrefs.data.comboOffset[3] += addNum;
-								case 7:
-									ClientPrefs.data.comboOffset[3] -= addNum;
+								case 0: ClientPrefs.data.comboOffset[0] -= addNum;
+								case 1: ClientPrefs.data.comboOffset[0] += addNum;
+								case 2: ClientPrefs.data.comboOffset[1] += addNum;
+								case 3: ClientPrefs.data.comboOffset[1] -= addNum;
+								case 4: ClientPrefs.data.comboOffset[2] -= addNum;
+								case 5: ClientPrefs.data.comboOffset[2] += addNum;
+								case 6: ClientPrefs.data.comboOffset[3] += addNum;
+								case 7: ClientPrefs.data.comboOffset[3] -= addNum;
 							}
 						}
 					}
@@ -276,7 +259,6 @@ class NoteOffsetState extends MusicBeatState
 				}
 			}
 			
-			// controller things
 			var analogX:Float = 0;
 			var analogY:Float = 0;
 			var analogMoved:Bool = false;
@@ -296,9 +278,8 @@ class NoteOffsetState extends MusicBeatState
 				gamepadPressed = !FlxG.gamepads.anyJustPressed(START) && controls.ACCEPT;
 				gamepadReleased = !FlxG.gamepads.anyJustReleased(START) && controls.justReleased('accept');
 			}
-			//
 
-			// probably there's a better way to do this but, oh well.
+			// Touch/Mouse Drag Support
 			if (FlxG.mouse.justPressed || gamepadPressed)
 			{
 				holdingObjectType = null;
@@ -313,7 +294,6 @@ class NoteOffsetState extends MusicBeatState
 					holdingObjectType = true;
 					startComboOffset.x = ClientPrefs.data.comboOffset[2];
 					startComboOffset.y = ClientPrefs.data.comboOffset[3];
-					//trace('yo bro');
 				}
 				else if (startMousePos.x - rating.x >= 0 && startMousePos.x - rating.x <= rating.width &&
 						 startMousePos.y - rating.y >= 0 && startMousePos.y - rating.y <= rating.height)
@@ -321,12 +301,10 @@ class NoteOffsetState extends MusicBeatState
 					holdingObjectType = false;
 					startComboOffset.x = ClientPrefs.data.comboOffset[0];
 					startComboOffset.y = ClientPrefs.data.comboOffset[1];
-					//trace('heya');
 				}
 			}
 			if(FlxG.mouse.justReleased || gamepadReleased) {
 				holdingObjectType = null;
-				//trace('dead');
 			}
 
 			if(holdingObjectType != null)
@@ -427,10 +405,7 @@ class NoteOffsetState extends MusicBeatState
 	{
 		super.beatHit();
 
-		if(lastBeatHit == curBeat)
-		{
-			return;
-		}
+		if(lastBeatHit == curBeat) return;
 
 		if(curBeat % 2 == 0)
 		{
@@ -443,21 +418,13 @@ class NoteOffsetState extends MusicBeatState
 			FlxG.camera.zoom = 1.15;
 
 			if(zoomTween != null) zoomTween.cancel();
-			zoomTween = FlxTween.tween(FlxG.camera, {zoom: 1}, 1, {ease: FlxEase.circOut, onComplete: function(twn:FlxTween)
-				{
-					zoomTween = null;
-				}
-			});
+			zoomTween = FlxTween.tween(FlxG.camera, {zoom: 1}, 1, {ease: FlxEase.circOut, onComplete: function(twn:FlxTween) zoomTween = null});
 
 			beatText.alpha = 1;
 			beatText.y = 320;
 			beatText.velocity.y = -150;
 			if(beatTween != null) beatTween.cancel();
-			beatTween = FlxTween.tween(beatText, {alpha: 0}, 1, {ease: FlxEase.sineIn, onComplete: function(twn:FlxTween)
-				{
-					beatTween = null;
-				}
-			});
+			beatTween = FlxTween.tween(beatText, {alpha: 0}, 1, {ease: FlxEase.sineIn, onComplete: function(twn:FlxTween) beatTween = null});
 		}
 
 		lastBeatHit = curBeat;
@@ -486,10 +453,7 @@ class NoteOffsetState extends MusicBeatState
 			dumbTexts.add(text);
 			text.cameras = [camHUD];
 
-			if(i > 1)
-			{
-				text.y += 24;
-			}
+			if(i > 1) text.y += 24;
 		}
 	}
 
@@ -533,15 +497,11 @@ class NoteOffsetState extends MusicBeatState
 
 		var str:String;
 		var str2:String;
-		if(onComboMenu)
-			str = Language.getPhrase('combo_offset', 'Combo Offset');
-		else
-			str = Language.getPhrase('note_delay', 'Note/Beat Delay');
+		if(onComboMenu) str = Language.getPhrase('combo_offset', 'Combo Offset');
+		else str = Language.getPhrase('note_delay', 'Note/Beat Delay');
 
-		if(!controls.controllerMode)
-			str2 = Language.getPhrase('switch_on_accept', '(Press Accept to Switch)');
-		else
-			str2 = Language.getPhrase('switch_on_start', '(Press Start to Switch)');
+		if(!controls.controllerMode) str2 = Language.getPhrase('switch_on_accept', '(Press Accept to Switch)');
+		else str2 = Language.getPhrase('switch_on_start', '(Press Start to Switch)');
 
 		changeModeText.text = '< ${str.toUpperCase()} ${str2.toUpperCase()} >';
 	}

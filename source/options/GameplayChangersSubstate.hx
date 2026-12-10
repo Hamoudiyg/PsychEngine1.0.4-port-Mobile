@@ -5,6 +5,10 @@ import objects.CheckboxThingie;
 
 import options.Option.OptionType;
 
+#if mobile
+import mobile.TouchScrollHandler;
+#end
+
 class GameplayChangersSubstate extends MusicBeatSubstate
 {
 	private var curSelected:Int = 0;
@@ -15,7 +19,11 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	private var grpTexts:FlxTypedGroup<AttachedText>;
 
 	private var curOption(get, never):GameplayOption;
-	function get_curOption() return optionsArray[curSelected]; //shorter lol
+	function get_curOption() return optionsArray[curSelected];
+
+	#if mobile
+	var scrollHandler:TouchScrollHandler;
+	#end
 
 	function getOptions()
 	{
@@ -90,7 +98,6 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		bg.alpha = 0.6;
 		add(bg);
 
-		// avoids lagspikes while scrolling through menus!
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
 
@@ -135,6 +142,10 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			updateTextFrom(optionsArray[i]);
 		}
 
+		#if mobile
+		scrollHandler = new TouchScrollHandler(40);
+		#end
+
 		changeSelection();
 		reloadCheckboxes();
 	}
@@ -144,6 +155,34 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	var holdValue:Float = 0;
 	override function update(elapsed:Float)
 	{
+		#if mobile
+		if (scrollHandler != null) {
+			scrollHandler.update(
+				true, 
+				true, 
+				function(x, y) {
+					for (i in 0...grpOptions.members.length) {
+						if (grpOptions.members[i].overlapsPoint(new FlxPoint(x, y))) return i;
+					}
+					return -1;
+				},
+				function(index, x, y) {
+					if (index != -1) {
+						if (index != curSelected) {
+							curSelected = index;
+							changeSelection();
+						} else {
+							controls.ACCEPT = true;
+						}
+					}
+				},
+				function(direction) {
+					changeSelection(direction);
+				}
+			);
+		}
+		#end
+
 		if (controls.UI_UP_P)
 			changeSelection(-1);
 
@@ -204,7 +243,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 									}
 
 								case STRING:
-									var num:Int = curOption.curOption; //lol
+									var num:Int = curOption.curOption;
 									if(controls.UI_LEFT_P) --num;
 									else num++;
 
@@ -214,7 +253,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 										num = 0;
 
 									curOption.curOption = num;
-									curOption.setValue(curOption.options[num]); //lol
+									curOption.setValue(curOption.options[num]);
 									
 									if (curOption.name == "Scroll Type")
 									{
@@ -235,7 +274,6 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 											updateTextFrom(oOption);
 										}
 									}
-									//trace(curOption.options[num]);
 
 								default:
 							}
@@ -352,23 +390,23 @@ class GameplayOption
 {
 	private var child:Alphabet;
 	public var text(get, set):String;
-	public var onChange:Void->Void = null; //Pressed enter (on Bool type options) or pressed/held left/right (on other types)
+	public var onChange:Void->Void = null;
 	public var type:OptionType = BOOL;
 
 	public var showBoyfriend:Bool = false;
-	public var scrollSpeed:Float = 50; //Only works on int/float, defines how fast it scrolls per second while holding left/right
+	public var scrollSpeed:Float = 50;
 
-	private var variable:String = null; //Variable from ClientPrefs.hx's gameplaySettings
+	private var variable:String = null;
 	public var defaultValue:Dynamic = null;
 
-	public var curOption:Int = 0; //Don't change this
-	public var options:Array<String> = null; //Only used in string type
-	public var changeValue:Dynamic = 1; //Only used in int/float/percent type, how much is changed when you PRESS
-	public var minValue:Dynamic = null; //Only used in int/float/percent type
-	public var maxValue:Dynamic = null; //Only used in int/float/percent type
-	public var decimals:Int = 1; //Only used in float/percent type
+	public var curOption:Int = 0;
+	public var options:Array<String> = null;
+	public var changeValue:Dynamic = 1;
+	public var minValue:Dynamic = null;
+	public var maxValue:Dynamic = null;
+	public var decimals:Int = 1;
 
-	public var displayFormat:String = '%v'; //How String/Float/Percent/Int values are shown, %v = Current value, %d = Default value
+	public var displayFormat:String = '%v';
 	public var name:String = 'Unknown';
 
 	public function new(name:String, variable:String, type:OptionType, defaultValue:Dynamic = 'null variable value', ?options:Array<String> = null)
@@ -423,7 +461,6 @@ class GameplayOption
 
 	public function change()
 	{
-		//nothing lol
 		if(onChange != null)
 			onChange();
 	}

@@ -118,7 +118,7 @@
 	<haxedef name="message.reporting" value="pretty" />
 	<haxeflag name="--macro" value="allowPackage('flash')" />
 	<haxeflag name="--macro" value="include('my.pack')" />
-	<haxeflag name="hscriptPos" if="HSCRIPT_ALLOWED" />
+	<haxedef name="hscriptPos" if="HSCRIPT_ALLOWED" />
 
 	<!-- _________________________________ Custom _______________________________ -->
 	<assets path='art/icons/iconOG.png' rename='icon.png' if="linux || mac" />

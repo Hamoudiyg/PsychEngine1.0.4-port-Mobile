@@ -2,13 +2,22 @@ package options;
 
 import openfl.utils.Assets;
 
+#if mobile
+import mobile.TouchScrollHandler;
+#end
+
 class LanguageSubState extends MusicBeatSubstate
 {
 	#if TRANSLATIONS_ALLOWED
 	var grpLanguages:FlxTypedGroup<Alphabet> = new FlxTypedGroup<Alphabet>();
 	var languages:Array<String> = [];
-	var displayLanguages:Map<String, String> = [];
+	var displayLanguages:Map<String, String> = new Map();
 	var curSelected:Int = 0;
+	
+	#if mobile
+	var scrollHandler:TouchScrollHandler;
+	#end
+
 	public function new()
 	{
 		super();
@@ -20,7 +29,7 @@ class LanguageSubState extends MusicBeatSubstate
 		add(bg);
 		add(grpLanguages);
 
-		languages.push(ClientPrefs.defaultData.language); //English (US)
+		languages.push(ClientPrefs.defaultData.language);
 		displayLanguages.set(ClientPrefs.defaultData.language, Language.defaultLangName);
 		var directories:Array<String> = Mods.directoriesWithFile(Paths.getSharedPath(), 'data/');
 		for (directory in directories)
@@ -43,7 +52,7 @@ class LanguageSubState extends MusicBeatSubstate
 						#end
 
 						var id:Int = txt.indexOf('\n');
-						if(id > 0) //language display name shouldnt be an empty string or null
+						if(id > 0)
 						{
 							var name:String = txt.substr(0, id).trim();
 							if(!name.contains(':')) displayLanguages.set(langFile, name);
@@ -63,11 +72,9 @@ class LanguageSubState extends MusicBeatSubstate
 			return 0;
 		});
 
-		//trace(ClientPrefs.data.language);
 		curSelected = languages.indexOf(ClientPrefs.data.language);
 		if(curSelected < 0)
 		{
-			//trace('Language not found: ' + ClientPrefs.data.language);
 			ClientPrefs.data.language = ClientPrefs.defaultData.language;
 			curSelected = Std.int(Math.max(0, languages.indexOf(ClientPrefs.data.language)));
 		}
@@ -91,6 +98,11 @@ class LanguageSubState extends MusicBeatSubstate
 			text.screenCenter(X);
 			grpLanguages.add(text);
 		}
+		
+		#if mobile
+		scrollHandler = new TouchScrollHandler(40);
+		#end
+		
 		changeSelected();
 	}
 
@@ -98,6 +110,34 @@ class LanguageSubState extends MusicBeatSubstate
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+
+		#if mobile
+		if (scrollHandler != null) {
+			scrollHandler.update(
+				true, 
+				true, 
+				function(x, y) {
+					for (i in 0...grpLanguages.members.length) {
+						if (grpLanguages.members[i].overlapsPoint(new FlxPoint(x, y))) return i;
+					}
+					return -1;
+				},
+				function(index, x, y) {
+					if (index != -1) {
+						if (index != curSelected) {
+							curSelected = index;
+							changeSelected();
+						} else {
+							controls.ACCEPT = true;
+						}
+					}
+				},
+				function(direction) {
+					changeSelected(direction);
+				}
+			);
+		}
+		#end
 
 		var mult:Int = (FlxG.keys.pressed.SHIFT) ? 4 : 1;
 		if(controls.UI_UP_P)
@@ -123,7 +163,6 @@ class LanguageSubState extends MusicBeatSubstate
 		{
 			FlxG.sound.play(Paths.sound('confirmMenu'), 0.6);
 			ClientPrefs.data.language = languages[curSelected];
-			//trace(ClientPrefs.data.language);
 			ClientPrefs.saveSettings();
 			Language.reloadPhrases();
 			changedLanguage = true;

@@ -47,6 +47,9 @@ class NotesColorSubState extends MusicBeatSubstate
 	var _lastControllerMode:Bool = false;
 	var tipTxt:FlxText;
 
+	var modeNotes:FlxTypedGroup<FlxSprite>;
+	var myNotes:FlxTypedGroup<StrumNote>;
+
 	public function new() {
 		super();
 		
@@ -193,38 +196,25 @@ class NotesColorSubState extends MusicBeatSubstate
 
 		super.update(elapsed);
 
-		// Early controller checking
 		if(FlxG.gamepads.anyJustPressed(ANY)) controls.controllerMode = true;
 		else if(FlxG.mouse.justPressed || FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0) controls.controllerMode = false;
-		//
 		
 		var changedToController:Bool = false;
 		if(controls.controllerMode != _lastControllerMode)
 		{
-			//trace('changed controller mode');
 			FlxG.mouse.visible = !controls.controllerMode;
 			controllerPointer.visible = controls.controllerMode;
 
-			// changed to controller mid state
 			if(controls.controllerMode)
 			{
 				controllerPointer.x = FlxG.mouse.x;
 				controllerPointer.y = FlxG.mouse.y;
 				changedToController = true;
 			}
-			// changed to keyboard mid state
-			/*else
-			{
-				FlxG.mouse.x = controllerPointer.x;
-				FlxG.mouse.y = controllerPointer.y;
-			}
-			// apparently theres no easy way to change mouse position that i know, oh well
-			*/
 			_lastControllerMode = controls.controllerMode;
 			updateTip();
 		}
 
-		// controller things
 		var analogX:Float = 0;
 		var analogY:Float = 0;
 		var analogMoved:Bool = false;
@@ -241,7 +231,6 @@ class NotesColorSubState extends MusicBeatSubstate
 			controllerPointer.y = Math.max(0, Math.min(FlxG.height, controllerPointer.y + analogY * 1000 * elapsed));
 		}
 		var controllerPressed:Bool = (controls.controllerMode && controls.ACCEPT);
-		//
 
 		if(FlxG.keys.justPressed.CONTROL)
 		{
@@ -262,7 +251,6 @@ class NotesColorSubState extends MusicBeatSubstate
 				hexTypeNum++;
 			else if(allowedTypeKeys.exists(keyPressed))
 			{
-				//trace('keyPressed: $keyPressed, lil str: ' + allowedTypeKeys.get(keyPressed));
 				var curColor:String = alphabetHex.text;
 				var newColor:String = curColor.substring(0, hexTypeNum) + allowedTypeKeys.get(keyPressed) + curColor.substring(hexTypeNum + 1);
 
@@ -271,7 +259,6 @@ class NotesColorSubState extends MusicBeatSubstate
 				_storedColor = getShaderColor();
 				updateColors();
 				
-				// move you to next letter
 				hexTypeNum++;
 				changed = true;
 			}
@@ -281,7 +268,7 @@ class NotesColorSubState extends MusicBeatSubstate
 			var end:Bool = false;
 			if(changed)
 			{
-				if (hexTypeNum > 5) //Typed last letter
+				if (hexTypeNum > 5)
 				{
 					hexTypeNum = -1;
 					end = true;
@@ -307,410 +294,273 @@ class NotesColorSubState extends MusicBeatSubstate
 				else if(controls.UI_RIGHT_P) add = 1;
 			}
 
-			if(analogY == 0 && !changedToController && (controls.UI_UP_P || controls.UI_DOWN_P))
+			if(analogY == 0 && !changedToController)
 			{
-				onModeColumn = !onModeColumn;
-				modeBG.visible = onModeColumn;
-				notesBG.visible = !onModeColumn;
+				if(controls.UI_UP_P) add = -1;
+				else if(controls.UI_DOWN_P) add = 1;
 			}
-	
+
 			if(add != 0)
 			{
-				if(onModeColumn) changeSelectionMode(add);
-				else changeSelectionNote(add);
-			}
-			hexTypeLine.visible = false;
-		}
-
-		// Copy/Paste buttons
-		var generalMoved:Bool = (FlxG.mouse.justMoved || analogMoved);
-		var generalPressed:Bool = (FlxG.mouse.justPressed || controllerPressed);
-		if(generalMoved)
-		{
-			copyButton.alpha = 0.6;
-			pasteButton.alpha = 0.6;
-		}
-
-		if(pointerOverlaps(copyButton))
-		{
-			copyButton.alpha = 1;
-			if(generalPressed)
-			{
-				Clipboard.text = getShaderColor().toHexString(false, false);
-				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-				trace('copied: ' + Clipboard.text);
-			}
-			hexTypeNum = -1;
-		}
-		else if (pointerOverlaps(pasteButton))
-		{
-			pasteButton.alpha = 1;
-			if(generalPressed)
-			{
-				var formattedText = Clipboard.text.trim().toUpperCase().replace('#', '').replace('0x', '');
-				var newColor:Null<FlxColor> = FlxColor.fromString('#' + formattedText);
-				//trace('#${Clipboard.text.trim().toUpperCase()}');
-				if(newColor != null && formattedText.length == 6)
+				if(onModeColumn)
 				{
-					setShaderColor(newColor);
+					curSelectedMode += add;
+					if(curSelectedMode < 0) curSelectedMode = 3;
+					if(curSelectedMode > 3) curSelectedMode = 0;
 					FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-					_storedColor = getShaderColor();
-					updateColors();
+					updateNotes(true);
 				}
-				else //errored
-					FlxG.sound.play(Paths.sound('cancelMenu'), 0.6);
+				else
+				{
+					curSelectedNote += add;
+					if(curSelectedNote < 0) curSelectedNote = 3;
+					if(curSelectedNote > 3) curSelectedNote = 0;
+					FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+					updateNotes(true);
+				}
 			}
-			hexTypeNum = -1;
+
+			// Touch/Mouse clicking and dragging
+			var canClick:Bool = (!controls.controllerMode && FlxG.mouse.justPressed) || controllerPressed;
+			if(canClick)
+			{
+				if(colorWheel.overlapsPoint(getMousePos()))
+				{
+					changingNote = true;
+					holdingOnObj = colorWheel;
+					updateColorWheel();
+					FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+				}
+				else if(colorGradient.overlapsPoint(getMousePos()))
+				{
+					changingNote = true;
+					holdingOnObj = colorGradient;
+					updateColorGradient();
+					FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+				}
+				else if(colorPalette.overlapsPoint(getMousePos()))
+				{
+					updateColorPalette();
+					FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+				}
+				else if(copyButton.overlapsPoint(getMousePos()))
+				{
+					Clipboard.text = alphabetHex.text;
+					FlxG.sound.play(Paths.sound('confirmMenu'), 0.6);
+				}
+				else if(pasteButton.overlapsPoint(getMousePos()))
+				{
+					var clipText:String = Clipboard.text.trim();
+					if(clipText.startsWith('#')) clipText = clipText.substr(1);
+					if(clipText.length == 6)
+					{
+						try {
+							var col:FlxColor = FlxColor.fromString('#' + clipText);
+							setShaderColor(col);
+							_storedColor = getShaderColor();
+							updateColors();
+							FlxG.sound.play(Paths.sound('confirmMenu'), 0.6);
+						} catch(e:Dynamic) { trace('Invalid color'); }
+					}
+				}
+			}
+
+			if((FlxG.mouse.justReleased || (controls.controllerMode && controls.justReleased('accept'))) && changingNote)
+			{
+				changingNote = false;
+				holdingOnObj = null;
+			}
+
+			if(changingNote && (FlxG.mouse.pressed || controls.controllerMode))
+			{
+				if(holdingOnObj == colorWheel) updateColorWheel();
+				else if(holdingOnObj == colorGradient) updateColorGradient();
+			}
 		}
 
-		// Click
-		if(generalPressed)
+		if(controls.RESET)
 		{
-			hexTypeNum = -1;
-			if (pointerOverlaps(modeNotes))
+			if(!FlxG.keys.pressed.SHIFT && !FlxG.gamepads.anyPressed(LEFT_SHOULDER))
 			{
-				modeNotes.forEachAlive(function(note:FlxSprite) {
-					if (curSelectedMode != note.ID && pointerOverlaps(note))
-					{
-						modeBG.visible = notesBG.visible = false;
-						curSelectedMode = note.ID;
-						onModeColumn = true;
-						updateNotes();
-						FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-					}
-				});
-			}
-			else if (pointerOverlaps(myNotes))
-			{
-				myNotes.forEachAlive(function(note:StrumNote) {
-					if (curSelectedNote != note.ID && pointerOverlaps(note))
-					{
-						modeBG.visible = notesBG.visible = false;
-						curSelectedNote = note.ID;
-						onModeColumn = false;
-						bigNote.rgbShader.parent = Note.globalRgbShaders[note.ID];
-						bigNote.shader = Note.globalRgbShaders[note.ID].shader;
-						updateNotes();
-						FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-					}
-				});
-			}
-			else if (pointerOverlaps(colorWheel)) {
-				_storedColor = getShaderColor();
-				holdingOnObj = colorWheel;
-			}
-			else if (pointerOverlaps(colorGradient)) {
-				_storedColor = getShaderColor();
-				holdingOnObj = colorGradient;
-			}
-			else if (pointerOverlaps(colorPalette)) {
-				setShaderColor(colorPalette.pixels.getPixel32(
-					Std.int((pointerX() - colorPalette.x) / colorPalette.scale.x), 
-					Std.int((pointerY() - colorPalette.y) / colorPalette.scale.y)));
-				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-				updateColors();
-			}
-			else if (pointerOverlaps(skinNote))
-			{
-				onPixel = !onPixel;
-				spawnNotes();
-				updateNotes(true);
-				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-			}
-			else if(pointerY() >= hexTypeLine.y && pointerY() < hexTypeLine.y + hexTypeLine.height &&
-					Math.abs(pointerX() - 1000) <= 84)
-			{
-				hexTypeNum = 0;
-				for (letter in alphabetHex.letters)
+				if(onModeColumn)
 				{
-					if(letter.x - letter.offset.x + letter.width <= pointerX()) hexTypeNum++;
-					else break;
+					ClientPrefs.data.arrowRGB[curSelectedNote] = [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)];
+					if(onPixel)
+					{
+						ClientPrefs.data.arrowRGBPixel[curSelectedNote] = [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)];
+						ClientPrefs.data.arrowRGBPixel[curSelectedNote] = ClientPrefs.data.arrowRGBPixel[curSelectedNote].map(function(c) {
+							return FlxColor.fromRGB(c.red, c.green, c.blue);
+						});
+					}
 				}
-				if(hexTypeNum > 5) hexTypeNum = 5;
-				hexTypeLine.visible = true;
-				centerHexTypeLine();
-			}
-			else holdingOnObj = null;
-		}
-		// holding
-		if(holdingOnObj != null)
-		{
-			if (FlxG.mouse.justReleased || (controls.controllerMode && controls.justReleased('accept')))
-			{
-				holdingOnObj = null;
-				_storedColor = getShaderColor();
-				updateColors();
-				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
-			}
-			else if (generalMoved || generalPressed)
-			{
-				if (holdingOnObj == colorGradient)
+				else
 				{
-					var newBrightness = 1 - FlxMath.bound((pointerY() - colorGradient.y) / colorGradient.height, 0, 1);
-					_storedColor.alpha = 1;
-					if(_storedColor.brightness == 0) //prevent bug
-						setShaderColor(FlxColor.fromRGBFloat(newBrightness, newBrightness, newBrightness));
+					if(onPixel)
+						ClientPrefs.data.arrowRGBPixel[curSelectedNote][curSelectedMode] = FlxColor.fromRGB(148,0,132);
 					else
-						setShaderColor(FlxColor.fromHSB(_storedColor.hue, _storedColor.saturation, newBrightness));
-					updateColors(_storedColor);
-				}
-				else if (holdingOnObj == colorWheel)
-				{
-					var center:FlxPoint = new FlxPoint(colorWheel.x + colorWheel.width/2, colorWheel.y + colorWheel.height/2);
-					var mouse:FlxPoint = pointerFlxPoint();
-					var hue:Float = FlxMath.wrap(FlxMath.wrap(Std.int(mouse.degreesTo(center)), 0, 360) - 90, 0, 360);
-					var sat:Float = FlxMath.bound(mouse.dist(center) / colorWheel.width*2, 0, 1);
-					//trace('$hue, $sat');
-					if(sat != 0) setShaderColor(FlxColor.fromHSB(hue, sat, _storedColor.brightness));
-					else setShaderColor(FlxColor.fromRGBFloat(_storedColor.brightness, _storedColor.brightness, _storedColor.brightness));
-					updateColors();
-				}
-			} 
-		}
-		else if(controls.RESET && hexTypeNum < 0)
-		{
-			if(FlxG.keys.pressed.SHIFT || FlxG.gamepads.anyPressed(LEFT_SHOULDER))
-			{
-				for (i in 0...3)
-				{
-					var strumRGB:RGBShaderReference = myNotes.members[curSelectedNote].rgbShader;
-					var color:FlxColor = !onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][i] :
-													ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][i];
-					switch(i)
-					{
-						case 0:
-							getShader().r = strumRGB.r = color;
-						case 1:
-							getShader().g = strumRGB.g = color;
-						case 2:
-							getShader().b = strumRGB.b = color;
-					}
-					dataArray[curSelectedNote][i] = color;
+						ClientPrefs.data.arrowRGB[curSelectedNote][curSelectedMode] = FlxColor.fromRGB(148,0,132);
 				}
 			}
-			setShaderColor(!onPixel ? ClientPrefs.defaultData.arrowRGB[curSelectedNote][curSelectedMode] : ClientPrefs.defaultData.arrowRGBPixel[curSelectedNote][curSelectedMode]);
+			else
+			{
+				ClientPrefs.data.arrowRGB = [[FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)], [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)], [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)], [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)]];
+				ClientPrefs.data.arrowRGBPixel = [[FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)], [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)], [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)], [FlxColor.fromRGB(148,0,132), FlxColor.fromRGB(0,255,255), FlxColor.fromRGB(18,250,5), FlxColor.fromRGB(249,57,63)]];
+			}
+			_storedColor = getShaderColor();
+			updateNotes(true);
 			FlxG.sound.play(Paths.sound('cancelMenu'), 0.6);
+		}
+
+		if(controls.ACCEPT)
+		{
+			if(onModeColumn)
+			{
+				onModeColumn = false;
+				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+			}
+			else
+			{
+				onModeColumn = true;
+				FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+			}
+			updateNotes(true);
+		}
+	}
+
+	function getMousePos():FlxPoint
+	{
+		if(controls.controllerMode) return controllerPointer.getScreenPosition();
+		else return FlxG.mouse.getScreenPosition();
+	}
+
+	function updateColorWheel()
+	{
+		var pos:FlxPoint = getMousePos();
+		var dx:Float = pos.x - (colorWheel.x + colorWheel.width/2);
+		var dy:Float = pos.y - (colorWheel.y + colorWheel.height/2);
+		var dist:Float = Math.sqrt(dx*dx + dy*dy);
+		
+		colorWheelSelector.x = pos.x;
+		colorWheelSelector.y = pos.y;
+		
+		var angle:Float = Math.atan2(dy, dx);
+		var hue:Float = (angle / Math.PI) * 180;
+		if(hue < 0) hue += 360;
+		
+		var sat:Float = Math.min(1, dist / (colorWheel.width/2));
+		var val:Float = 1 - ((colorGradientSelector.y - 200) / 360);
+		if(val < 0) val = 0;
+		if(val > 1) val = 1;
+
+		var col:FlxColor = FlxColor.fromHSB(hue, sat, val);
+		setShaderColor(col);
+		_storedColor = getShaderColor();
+		updateColors();
+	}
+
+	function updateColorGradient()
+	{
+		var pos:FlxPoint = getMousePos();
+		colorGradientSelector.y = Math.max(200, Math.min(560, pos.y));
+		
+		var val:Float = 1 - ((colorGradientSelector.y - 200) / 360);
+		var hue:Float = FlxColor.fromInt(getShaderColor()).hue;
+		var sat:Float = FlxColor.fromInt(getShaderColor()).saturation;
+		var col:FlxColor = FlxColor.fromHSB(hue, sat, val);
+		
+		setShaderColor(col);
+		_storedColor = getShaderColor();
+		updateColors();
+	}
+
+	function updateColorPalette()
+	{
+		var pos:FlxPoint = getMousePos();
+		var bmpData:BitmapData = colorPalette.pixels;
+		var x:Int = Std.int(((pos.x - colorPalette.x) / colorPalette.width) * bmpData.width);
+		var y:Int = Std.int(((pos.y - colorPalette.y) / colorPalette.height) * bmpData.height);
+		if(x >= 0 && x < bmpData.width && y >= 0 && y < bmpData.height)
+		{
+			var col:FlxColor = bmpData.getPixel32(x, y);
+			setShaderColor(col);
+			_storedColor = getShaderColor();
 			updateColors();
 		}
 	}
-
-	function pointerOverlaps(obj:Dynamic)
+	
+	function makeColorAlphabet(x:Float, y:Float):Alphabet
 	{
-		if (!controls.controllerMode) return FlxG.mouse.overlaps(obj);
-		return FlxG.overlap(controllerPointer, obj);
-	}
-
-	function pointerX():Float
-	{
-		if (!controls.controllerMode) return FlxG.mouse.x;
-		return controllerPointer.x;
-	}
-	function pointerY():Float
-	{
-		if (!controls.controllerMode) return FlxG.mouse.y;
-		return controllerPointer.y;
-	}
-	function pointerFlxPoint():FlxPoint
-	{
-		if (!controls.controllerMode) return FlxG.mouse.getScreenPosition();
-		return controllerPointer.getScreenPosition();
+		var alpha:Alphabet = new Alphabet(x, y, '000', false);
+		alpha.alignment = CENTERED;
+		return alpha;
 	}
 
 	function centerHexTypeLine()
 	{
-		//trace(hexTypeNum);
-		if(hexTypeNum > 0)
-		{
-			var letter = alphabetHex.letters[hexTypeNum-1];
-			hexTypeLine.x = letter.x - letter.offset.x + letter.width;
-		}
-		else
-		{
-			var letter = alphabetHex.letters[0];
-			hexTypeLine.x = letter.x - letter.offset.x;
-		}
-		hexTypeLine.x += hexTypeLine.width;
-		hexTypeVisibleTimer = 0;
+		var letterWidth:Float = alphabetHex.letters[0].width;
+		hexTypeLine.x = alphabetHex.x + (letterWidth * hexTypeNum) + (letterWidth / 2) - (hexTypeLine.width / 2) + 10;
+		hexTypeLine.y = alphabetHex.y - 5;
 	}
 
-	function changeSelectionMode(change:Int = 0) {
-		curSelectedMode += change;
-		if (curSelectedMode < 0)
-			curSelectedMode = 2;
-		if (curSelectedMode >= 3)
-			curSelectedMode = 0;
-
-		modeBG.visible = true;
-		notesBG.visible = false;
-		updateNotes();
-		FlxG.sound.play(Paths.sound('scrollMenu'));
-	}
-	function changeSelectionNote(change:Int = 0) {
-		curSelectedNote += change;
-		if (curSelectedNote < 0)
-			curSelectedNote = dataArray.length-1;
-		if (curSelectedNote >= dataArray.length)
-			curSelectedNote = 0;
-		
-		modeBG.visible = false;
-		notesBG.visible = true;
-		bigNote.rgbShader.parent = Note.globalRgbShaders[curSelectedNote];
-		bigNote.shader = Note.globalRgbShaders[curSelectedNote].shader;
-		updateNotes();
-		FlxG.sound.play(Paths.sound('scrollMenu'));
-	}
-
-	// alphabets
-	function makeColorAlphabet(x:Float = 0, y:Float = 0):Alphabet
+	function spawnNotes()
 	{
-		var text:Alphabet = new Alphabet(x, y, '', true);
-		text.alignment = CENTERED;
-		text.setScale(0.6);
-		add(text);
-		return text;
-	}
-
-	// notes sprites functions
-	var skinNote:FlxSprite;
-	var modeNotes:FlxTypedGroup<FlxSprite>;
-	var myNotes:FlxTypedGroup<StrumNote>;
-	var bigNote:Note;
-	public function spawnNotes()
-	{
-		dataArray = !onPixel ? ClientPrefs.data.arrowRGB : ClientPrefs.data.arrowRGBPixel;
-		if (onPixel) PlayState.stageUI = "pixel";
-
-		// clear groups
-		modeNotes.forEachAlive(function(note:FlxSprite) {
-			note.kill();
-			note.destroy();
-		});
-		myNotes.forEachAlive(function(note:StrumNote) {
-			note.kill();
-			note.destroy();
-		});
 		modeNotes.clear();
 		myNotes.clear();
 
-		if(skinNote != null)
+		var colors:Array<FlxColor> = ClientPrefs.data.arrowRGB[0];
+		var pixelColors:Array<FlxColor> = ClientPrefs.data.arrowRGBPixel[0];
+		
+		for (i in 0...4)
 		{
-			remove(skinNote);
-			skinNote.destroy();
-		}
-		if(bigNote != null)
-		{
-			remove(bigNote);
-			bigNote.destroy();
-		}
+			var spr:FlxSprite = new FlxSprite(225 + (i * 75), 110);
+			spr.makeGraphic(60, 60, colors[i]);
+			modeNotes.add(spr);
 
-		// respawn stuff
-		var res:Int = onPixel ? 160 : 17;
-		skinNote = new FlxSprite(48, 24).loadGraphic(Paths.image('noteColorMenu/' + (onPixel ? 'note' : 'notePixel')), true, res, res);
-		skinNote.antialiasing = ClientPrefs.data.antialiasing;
-		skinNote.setGraphicSize(68);
-		skinNote.updateHitbox();
-		skinNote.animation.add('anim', [0], 24, true);
-		skinNote.animation.play('anim', true);
-		if(!onPixel) skinNote.antialiasing = false;
-		add(skinNote);
-
-		var res:Int = !onPixel ? 160 : 17;
-		for (i in 0...3)
-		{
-			var newNote:FlxSprite = new FlxSprite(230 + (100 * i), 100).loadGraphic(Paths.image('noteColorMenu/' + (!onPixel ? 'note' : 'notePixel')), true, res, res);
-			newNote.antialiasing = ClientPrefs.data.antialiasing;
-			newNote.setGraphicSize(85);
-			newNote.updateHitbox();
-			newNote.animation.add('anim', [i], 24, true);
-			newNote.animation.play('anim', true);
-			newNote.ID = i;
-			if(onPixel) newNote.antialiasing = false;
-			modeNotes.add(newNote);
-		}
-
-		Note.globalRgbShaders = [];
-		for (i in 0...dataArray.length)
-		{
-			Note.initializeGlobalRGBShader(i);
-			var newNote:StrumNote = new StrumNote(150 + (480 / dataArray.length * i), 200, i, 0);
-			newNote.useRGBShader = true;
-			newNote.setGraphicSize(102);
-			newNote.updateHitbox();
-			newNote.ID = i;
-			myNotes.add(newNote);
-		}
-
-		bigNote = new Note(0, 0, false, true);
-		bigNote.setPosition(250, 325);
-		bigNote.setGraphicSize(250);
-		bigNote.updateHitbox();
-		bigNote.rgbShader.parent = Note.globalRgbShaders[curSelectedNote];
-		bigNote.shader = Note.globalRgbShaders[curSelectedNote].shader;
-		for (i in 0...Note.colArray.length)
-		{
-			if(!onPixel) bigNote.animation.addByPrefix('note$i', Note.colArray[i] + '0', 24, true);
-			else bigNote.animation.add('note$i', [i + 4], 24, true);
-		}
-		insert(members.indexOf(myNotes) + 1, bigNote);
-		_storedColor = getShaderColor();
-		PlayState.stageUI = "normal";
-	}
-
-	function updateNotes(?instant:Bool = false)
-	{
-		for (note in modeNotes)
-			note.alpha = (curSelectedMode == note.ID) ? 1 : 0.6;
-
-		for (note in myNotes)
-		{
-			var newAnim:String = curSelectedNote == note.ID ? 'confirm' : 'pressed';
-			note.alpha = (curSelectedNote == note.ID) ? 1 : 0.6;
-			if(note.animation.curAnim == null || note.animation.curAnim.name != newAnim) note.playAnim(newAnim, true);
-			if(instant) note.animation.curAnim.finish();
-		}
-		bigNote.animation.play('note$curSelectedNote', true);
-		updateColors();
-	}
-
-	function updateColors(specific:Null<FlxColor> = null)
-	{
-		var color:FlxColor = getShaderColor();
-		var wheelColor:FlxColor = specific == null ? getShaderColor() : specific;
-		alphabetR.text = Std.string(color.red);
-		alphabetG.text = Std.string(color.green);
-		alphabetB.text = Std.string(color.blue);
-		alphabetHex.text = color.toHexString(false, false);
-		for (letter in alphabetHex.letters) letter.color = color;
-
-		colorWheel.color = FlxColor.fromHSB(0, 0, color.brightness);
-		colorWheelSelector.setPosition(colorWheel.x + colorWheel.width/2, colorWheel.y + colorWheel.height/2);
-		if(wheelColor.brightness != 0)
-		{
-			var hueWrap:Float = wheelColor.hue * Math.PI / 180;
-			colorWheelSelector.x += Math.sin(hueWrap) * colorWheel.width/2 * wheelColor.saturation;
-			colorWheelSelector.y -= Math.cos(hueWrap) * colorWheel.height/2 * wheelColor.saturation;
-		}
-		colorGradientSelector.y = colorGradient.y + colorGradient.height * (1 - color.brightness);
-
-		var strumRGB:RGBShaderReference = myNotes.members[curSelectedNote].rgbShader;
-		switch(curSelectedMode)
-		{
-			case 0:
-				getShader().r = strumRGB.r = color;
-			case 1:
-				getShader().g = strumRGB.g = color;
-			case 2:
-				getShader().b = strumRGB.b = color;
+			var strum:StrumNote = new StrumNote(150 + (i * 110), 210, i, 0);
+			strum.antialiasing = ClientPrefs.data.antialiasing;
+			myNotes.add(strum);
 		}
 	}
 
-	function setShaderColor(value:FlxColor) dataArray[curSelectedNote][curSelectedMode] = value;
-	function getShaderColor() return dataArray[curSelectedNote][curSelectedMode];
-	function getShader() return Note.globalRgbShaders[curSelectedNote];
-
-	override function destroy()
+	var _lastArrowRGB:Array<Array<FlxColor>>;
+	function updateNotes(?resetColor:Bool = false)
 	{
-		Note.globalRgbShaders = [];
-		super.destroy();
+		for (i in 0...4)
+		{
+			var col:FlxColor = onPixel ? ClientPrefs.data.arrowRGBPixel[curSelectedNote][i] : ClientPrefs.data.arrowRGB[curSelectedNote][i];
+			myNotes.members[i].color = col;
+		}
+
+		if(resetColor)
+		{
+			_storedColor = getShaderColor();
+		}
+	}
+
+	function getShaderColor():FlxColor
+	{
+		return ClientPrefs.data.arrowRGB[curSelectedNote][curSelectedMode];
+	}
+
+	function setShaderColor(color:FlxColor)
+	{
+		if(onPixel)
+			ClientPrefs.data.arrowRGBPixel[curSelectedNote][curSelectedMode] = color;
+		else
+			ClientPrefs.data.arrowRGB[curSelectedNote][curSelectedMode] = color;
+	}
+
+	function updateColors()
+	{
+		if(!onPixel)
+		{
+			myNotes.members[curSelectedMode].color = getShaderColor();
+			modeNotes.members[curSelectedMode].color = getShaderColor();
+		}
+		var col:FlxColor = getShaderColor();
+		alphabetR.text = Std.string(col.red);
+		alphabetG.text = Std.string(col.green);
+		alphabetB.text = Std.string(col.blue);
+		alphabetHex.text = col.toHex().substr(1).toUpperCase();
 	}
 }

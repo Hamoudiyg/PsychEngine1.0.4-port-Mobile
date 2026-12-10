@@ -10,12 +10,15 @@ import flixel.input.gamepad.FlxGamepad;
 import flixel.input.gamepad.FlxGamepadInputID;
 import flixel.input.gamepad.FlxGamepadManager;
 
+#if mobile
+import mobile.TouchScrollHandler;
+#end
+
 class ControlsSubState extends MusicBeatSubstate
 {
 	var curSelected:Int = 0;
 	var curAlt:Bool = false;
 
-	//Show on gamepad - Display name - Save file key - Rebind display name
 	var options:Array<Dynamic> = [
 		[true, 'NOTES'],
 		[true, 'Left', 'note_left', 'Note Left'],
@@ -59,6 +62,10 @@ class ControlsSubState extends MusicBeatSubstate
 	var onKeyboardMode:Bool = true;
 	
 	var controllerSpr:FlxSprite;
+
+	#if mobile
+	var scrollHandler:TouchScrollHandler;
+	#end
 	
 	public function new()
 	{
@@ -108,6 +115,10 @@ class ControlsSubState extends MusicBeatSubstate
 		text.alignment = CENTERED;
 		text.setScale(0.4);
 		add(text);
+
+		#if mobile
+		scrollHandler = new TouchScrollHandler(40);
+		#end
 
 		createTexts();
 	}
@@ -206,9 +217,7 @@ class ControlsSubState extends MusicBeatSubstate
 
 			playstationCheck(attach);
 			attach.scaleX = Math.min(1, 230 / attach.width);
-			//attach.text = key;
 
-			// spawn black bars at the right of the key name
 			var black:AttachedSprite = new AttachedSprite();
 			black.makeGraphic(250, 78, FlxColor.BLACK);
 			black.alphaMult = 0.4;
@@ -230,10 +239,9 @@ class ControlsSubState extends MusicBeatSubstate
 		{
 			switch(alpha.text)
 			{
-				case '[', ']': //Square and Triangle respectively
+				case '[', ']':
 					letter.image = 'alphabet_playstation';
 					letter.updateHitbox();
-					
 					letter.offset.x += 4;
 					letter.offset.y -= 5;
 			}
@@ -254,7 +262,6 @@ class ControlsSubState extends MusicBeatSubstate
 		
 		playstationCheck(attach);
 		attach.scaleX = Math.min(1, 230 / attach.width);
-		//attach.text = text;
 
 		bind.kill();
 		grpBinds.remove(bind);
@@ -271,7 +278,7 @@ class ControlsSubState extends MusicBeatSubstate
 	var timeForMoving:Float = 0.1;
 	override function update(elapsed:Float)
 	{
-		if(timeForMoving > 0) //Fix controller bug
+		if(timeForMoving > 0)
 		{
 			timeForMoving = Math.max(0, timeForMoving - elapsed);
 			super.update(elapsed);
@@ -280,6 +287,34 @@ class ControlsSubState extends MusicBeatSubstate
 
 		if(!binding)
 		{
+			#if mobile
+			if (scrollHandler != null) {
+				scrollHandler.update(
+					true, 
+					true, 
+					function(x, y) {
+						for (i in 0...grpOptions.members.length) {
+							if (grpOptions.members[i].overlapsPoint(new FlxPoint(x, y))) return i;
+						}
+						return -1;
+					},
+					function(index, x, y) {
+						if (index != -1) {
+							if (index != curSelected) {
+								curSelected = index;
+								updateText();
+							} else {
+								FlxG.keys.justPressed.ENTER = true; // فتح إعادة التعيين
+							}
+						}
+					},
+					function(direction) {
+						updateText(direction);
+					}
+				);
+			}
+			#end
+
 			if(FlxG.keys.justPressed.ESCAPE || FlxG.gamepads.anyJustPressed(B))
 			{
 				close();
@@ -297,7 +332,7 @@ class ControlsSubState extends MusicBeatSubstate
 			{
 				if(options[curOptions[curSelected]][1] != defaultKey)
 				{
-					bindingBlack = new FlxSprite().makeGraphic(1, 1, /*FlxColor.BLACK*/ FlxColor.WHITE);
+					bindingBlack = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 					bindingBlack.scale.set(FlxG.width, FlxG.height);
 					bindingBlack.updateHitbox();
 					bindingBlack.alpha = 0;
@@ -319,7 +354,6 @@ class ControlsSubState extends MusicBeatSubstate
 				}
 				else
 				{
-					// Reset to Default
 					ClientPrefs.resetKeys(!onKeyboardMode);
 					ClientPrefs.reloadVolumeKeys();
 					var lastSel:Int = curSelected;
@@ -387,8 +421,8 @@ class ControlsSubState extends MusicBeatSubstate
 				{
 					var keyPressed:Null<FlxGamepadInputID> = NONE;
 					var keyReleased:Null<FlxGamepadInputID> = NONE;
-					if(FlxG.gamepads.anyJustPressed(LEFT_TRIGGER)) keyPressed = LEFT_TRIGGER; //it wasnt working for some reason
-					else if(FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER)) keyPressed = RIGHT_TRIGGER; //it wasnt working for some reason
+					if(FlxG.gamepads.anyJustPressed(LEFT_TRIGGER)) keyPressed = LEFT_TRIGGER;
+					else if(FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER)) keyPressed = RIGHT_TRIGGER;
 					else
 					{
 						for (i in 0...FlxG.gamepads.numActiveGamepads)
