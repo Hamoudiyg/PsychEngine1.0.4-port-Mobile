@@ -7,6 +7,9 @@ import sys.io.File;
 
 import lime.app.Application;
 import lime.system.System as LimeSystem;
+#if (android && lime)
+import lime.system.JNI;
+#end
 
 class StorageUtil
 {
@@ -90,14 +93,14 @@ class StorageUtil
 	// ============================================================
 
 	public static function hasStoragePermission():Bool {
-		#if android
+		#if (android && lime)
 		try {
-			var versionClass = openfl.utils.JNI.createStaticClass('android/os/Build$VERSION');
-			var sdkInt:Int = versionClass.get('SDK_INT');
+			var sdkIntField = JNI.createStaticField('android/os/Build$VERSION', 'SDK_INT', 'I');
+			var sdkInt:Int = sdkIntField != null ? sdkIntField.get() : 0;
 			if (sdkInt >= 30) {
-				var env = openfl.utils.JNI.createStaticClass('android/os/Environment');
-				var result = env.callStatic('isExternalStorageManager');
-				return result == true;
+				var isManager = JNI.createStaticMethod('android/os/Environment', 'isExternalStorageManager', '()Z', true);
+				if (isManager != null)
+					return isManager() == true;
 			}
 			return true;
 		} catch (e:Dynamic) {
@@ -110,18 +113,24 @@ class StorageUtil
 	}
 
 	public static function requestStoragePermission():Void {
-		#if android
+		#if (android && lime)
 		try {
-			var pkg = Application.current.meta.get('packageName');
-			var intentClass = openfl.utils.JNI.createStaticClass('android/content/Intent');
-			var uriClass    = openfl.utils.JNI.createStaticClass('android/net/Uri');
-			var limeClass   = openfl.utils.JNI.createStaticClass('org/haxe/lime/Lime');
-			var activity    = limeClass.callStatic('getActivity');
-			var uri         = uriClass.callStatic('parse', 'package:' + pkg);
-			var intent      = intentClass.new('android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION');
-			intent.call('setData', uri);
-			activity.call('startActivity', intent);
-			trace('[StorageUtil] Permission request intent sent.');
+			var pkg:String = Application.current.meta.get('packageName');
+			if (pkg == null || pkg.length == 0) pkg = 'com.Hamoudiyg.PsychEngine1.0.4';
+
+			var getActivity = JNI.createStaticMethod('org/haxe/lime/Lime', 'getActivity', '()Landroid/app/Activity;', true);
+			var uriParse = JNI.createStaticMethod('android/net/Uri', 'parse', '(Ljava/lang/String;)Landroid/net/Uri;', true);
+			var intentNew = JNI.createStaticMethod('android/content/Intent', 'new', '(Ljava/lang/String;Landroid/net/Uri;)V', true);
+
+			var activity:Dynamic = getActivity != null ? getActivity() : null;
+			var uri:Dynamic = uriParse != null ? uriParse('package:' + pkg) : null;
+			var intent:Dynamic = intentNew != null ? intentNew('android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION', uri) : null;
+
+			if (activity != null && intent != null) {
+				var startActivity = JNI.createMemberMethod('android/app/Activity', 'startActivity', '(Landroid/content/Intent;)V', true);
+				if (startActivity != null) startActivity(activity, intent);
+				trace('[StorageUtil] Permission request intent sent.');
+			}
 		} catch (e:Dynamic) {
 			trace('[StorageUtil] requestStoragePermission failed: ' + e);
 		}
