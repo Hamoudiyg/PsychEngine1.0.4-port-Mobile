@@ -43,6 +43,9 @@
 	<config:android gradle-plugin="8.6.0" if="android" />
 	<config:android useAndroidX="true" if="android" />
 	<config:android enableJetifier="true" if="android" />
+	
+	<!-- 🟢 إضافة الـ Namespace لحل مشكلة AGP 8 (بدلاً من سكربت جيت هاب) -->
+	<config:android namespace="com.hamoudiyg.psychengine" if="android" />
 
 	<!-- الصلاحيات -->
 	<config:android permission="android.permission.INTERNET" if="android" />
