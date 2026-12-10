@@ -38,6 +38,7 @@
 	<!-- إعدادات Gradle -->
 	<config:android gradle-version="8.13" if="android" />
 	<config:android gradle-plugin="8.13.0" if="android" />
+	<config:android namespace="com.Hamoudiyg.PsychEngine1.0.4" if="android" />
 	<config:android useAndroidX="true" if="android" />
 	<config:android enableJetifier="true" if="android" />
 
