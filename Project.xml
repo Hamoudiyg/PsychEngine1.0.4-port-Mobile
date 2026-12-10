@@ -46,6 +46,8 @@
 	
 	<!-- 🟢 إضافة الـ Namespace لحل مشكلة AGP 8 (بدلاً من سكربت جيت هاب) -->
 	<config:android namespace="com.hamoudiyg.psychengine" if="android" />
+	
+	<template path="template" if="android" />
 
 	<!-- الصلاحيات -->
 	<config:android permission="android.permission.INTERNET" if="android" />
