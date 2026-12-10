@@ -310,7 +310,6 @@ class ModsMenuState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
-
 		#if mobile
 		// النقر على المودات في القائمة اليسرى لتحديدها
 		var touchList:Array<FlxTouch> = FlxG.touches.list;
@@ -331,7 +330,6 @@ class ModsMenuState extends MusicBeatState
 			}
 		}
 		#end
-
 
 		if(controls.BACK && hoveringOnMods)
 		{

@@ -1,5 +1,9 @@
 package states;
 
+#if mobile
+import flixel.input.touch.FlxTouch;
+#end
+
 class ErrorState extends MusicBeatState
 {
 	public var acceptCallback:Void->Void;
@@ -41,7 +45,17 @@ class ErrorState extends MusicBeatState
 
 		#if mobile
 		// النقر في أي مكان يعمل كـ Accept
-		if (FlxG.touches.getFirstJustPressed() != null || FlxG.mouse.justPressed) {
+		var touchJustPressed:Bool = false;
+		var touchList:Array<FlxTouch> = FlxG.touches.list;
+		if (touchList != null) {
+			for (touch in touchList) {
+				if (touch != null && touch.justPressed) {
+					touchJustPressed = true;
+					break;
+				}
+			}
+		}
+		if (touchJustPressed || FlxG.mouse.justPressed) {
 			if (acceptCallback != null) acceptCallback();
 			else if (backCallback != null) backCallback();
 		}
