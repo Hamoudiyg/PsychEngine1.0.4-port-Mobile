@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <project>
 	<!-- _________________________ Application Settings _________________________ -->
-	<app title="PsychEngine" file="PsychEngine" packageName="com.Hamoudiyg.PsychEngine1.0.4" package="com.Hamoudiyg.PsychEngine1.0.4" main="Main" version="1.0.0" company="Hamoudiyg" />
+	<app title="PsychEngine" file="PsychEngine" packageName="com.hamoudiyg.psychengine" package="com.hamoudiyg.psychengine" main="Main" version="1.0.0" company="Hamoudiyg" />
 	<app title="PsychEngine" if="mobile" />
 	<set name="APP_ID" value="0x0100f6c013bbc000" />
 	<haxedef name="LINC_LUA_RELATIVE_DYNAMIC_LIB"/>
@@ -28,7 +28,6 @@
 
 	<!-- ____________________________ Window Settings ___________________________ -->
 	<window width="1280" height="720" fps="60" background="#000000" hardware="true" vsync="false" allow-high-dpi="true" />
-	<!-- تعديل: جعلنا resizable="true" لدعم الشاشات القابلة للطي والتابلت بشكل أفضل -->
 	<window if="mobile" orientation="landscape" fullscreen="true" width="0" height="0" resizable="true"/>
 
 	<!-- ___________________________ Android Target ____________________________ -->
@@ -38,29 +37,22 @@
 	<!-- إعدادات Gradle -->
 	<config:android gradle-version="8.13" if="android" />
 	<config:android gradle-plugin="8.13.0" if="android" />
-	<config:android namespace="com.Hamoudiyg.PsychEngine1.0.4" if="android" />
 	<config:android useAndroidX="true" if="android" />
 	<config:android enableJetifier="true" if="android" />
 
-	<!--
-		الصلاحيات:
-		- MANAGE_EXTERNAL_STORAGE: مطلوبة إجبارياً للوصول الكامل للتخزين.
-		- INTERNET: للتحديثات أو Discord إن استخدمته لاحقاً.
-		- READ/WRITE_EXTERNAL_STORAGE: لأجهزة SDK 24-28.
-	-->
+	<!-- الصلاحيات -->
 	<config:android permission="android.permission.INTERNET" if="android" />
 	<config:android permission="android.permission.READ_EXTERNAL_STORAGE" if="android" />
 	<config:android permission="android.permission.WRITE_EXTERNAL_STORAGE" if="android" />
 	<config:android permission="android.permission.MANAGE_EXTERNAL_STORAGE" if="android" />
 
-	<!-- إعدادات حديثة مستوحاة من بورت Pibby لدعم أندرويد 13/14/15+ -->
+	<!-- إعدادات حديثة لدعم أندرويد 13/14/15+ -->
 	<config:android if="android">
-		<application android:requestLegacyExternalStorage="true" />
-		<application android:preserveLegacyExternalStorage="true" />
-		<!-- دعم زر الرجوع الجديد في أندرويد 13+ -->
-		<application android:enableOnBackInvokedCallback="true" />
-		<!-- دعم تغيير حجم الشاشة (مفيد للشاشات القابلة للطي) -->
-		<application android:resizeableActivity="true" />
+		<application
+			android:requestLegacyExternalStorage="true"
+			android:preserveLegacyExternalStorage="true"
+			android:enableOnBackInvokedCallback="true"
+			android:resizeableActivity="true" />
 	</config:android>
 
 	<!-- _____________________________ Path Settings ____________________________ -->
@@ -89,10 +81,6 @@
 	</section>
 	<define name="CHECK_FOR_UPDATES" if="desktop officialBuild"/>
 
-	<!--
-		المودات: نستخدم embed='true' على الجوال لكي تعمل Assets.getBytes() 
-		أثناء النسخ التلقائي إلى Android/data/...
-	-->
 	<section if="MODS_ALLOWED">
 		<assets path='example_mods' rename='mods' embed='true' if="mobile"/>
 		<assets path='example_mods' rename='mods' embed='false' unless="mobile"/>
@@ -140,7 +128,6 @@
 	<icon path="art/icons/iconOG.png" />
 
 	<section if="android">
-		<!-- تم حذف سطر include_android.xml بالكامل لأننا لا نستخدم كلاسات الجافا الخاصة بهم -->
 		<assets path="art/icons/android/res" rename="app/src/main/res" type="template" />
 	</section>
 </project>

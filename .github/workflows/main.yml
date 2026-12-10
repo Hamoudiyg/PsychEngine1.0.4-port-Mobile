@@ -85,6 +85,14 @@ jobs:
             "${JAVA_HOME}" | haxelib run lime setup android
           haxelib run lime config
 
+      - name: Patch Lime Android Gradle Template
+        run: |
+          LIME_DIR=$(haxelib path lime | head -n 1)
+          GRADLE_TPL="${LIME_DIR}templates/android/template/app/build.gradle"
+          if [ -f "$GRADLE_TPL" ] && ! grep -q "namespace" "$GRADLE_TPL"; then
+            sed -i 's/android {/android {\n    namespace "::APP_PACKAGE::"/' "$GRADLE_TPL"
+          fi
+
       - name: Skip SScript setup mode
         run: echo 'oy9:showMacroty8:loopCosti25y10:includeAllfg' >> ~/settings.cocoa
 
