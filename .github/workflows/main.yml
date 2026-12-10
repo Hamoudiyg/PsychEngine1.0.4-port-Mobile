@@ -68,6 +68,9 @@ jobs:
           haxelib install hxcpp > /dev/null --quiet
           chmod +x ./setup/unix.sh
           sh ./setup/unix.sh
+          haxelib install hscript --quiet
+          haxelib install hscript-iris 1.1.3 --quiet
+          haxelib list
 
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
@@ -132,6 +135,8 @@ jobs:
           haxelib install hxcpp > /dev/null --quiet
           chmod +x ./setup/unix.sh
           sh ./setup/unix.sh
+          haxelib install hscript --quiet
+          haxelib install hscript-iris 1.1.3 --quiet
 
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
@@ -172,6 +177,8 @@ jobs:
           haxelib install hxcpp --skip-dependencies
           haxelib run hxcpp
           call setup\windows.bat
+          haxelib install hscript
+          haxelib install hscript-iris 1.1.3
         shell: cmd
 
       - name: Install Git hxcpp
@@ -218,6 +225,8 @@ jobs:
           haxelib install hxcpp > /dev/null --quiet
           chmod +x ./setup/unix.sh
           sh ./setup/unix.sh
+          haxelib install hscript --quiet
+          haxelib install hscript-iris 1.1.3 --quiet
 
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
