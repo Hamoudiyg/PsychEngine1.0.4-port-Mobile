@@ -7,6 +7,7 @@ import states.editors.MasterEditorMenu;
 import options.OptionsState;
 
 #if mobile
+import flixel.input.touch.FlxTouch;
 import mobile.MobileMenuInput;
 #end
 
@@ -271,7 +272,15 @@ class MainMenuState extends MusicBeatState
 
 			var touchAccept:Bool = false;
 			#if mobile
-			if (FlxG.touches.getFirstJustPressed() != null) touchAccept = true;
+			var touchList:Array<FlxTouch> = FlxG.touches.list;
+			if (touchList != null) {
+				for (touch in touchList) {
+					if (touch != null && touch.justPressed) {
+						touchAccept = true;
+						break;
+					}
+				}
+			}
 			#end
 
 			if (controls.ACCEPT || (FlxG.mouse.justPressed && allowMouse) || touchAccept)
