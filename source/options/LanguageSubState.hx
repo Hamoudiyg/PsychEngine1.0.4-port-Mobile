@@ -13,6 +13,7 @@ class LanguageSubState extends MusicBeatSubstate
 	var languages:Array<String> = [];
 	var displayLanguages:Map<String, String> = new Map();
 	var curSelected:Int = 0;
+	private var _mobileAccept:Bool = false; // متغير جديد لدعم اللمس
 	
 	#if mobile
 	var scrollHandler:TouchScrollHandler;
@@ -128,7 +129,7 @@ class LanguageSubState extends MusicBeatSubstate
 							curSelected = index;
 							changeSelected();
 						} else {
-							controls.ACCEPT = true;
+							_mobileAccept = true;
 						}
 					}
 				},
@@ -159,7 +160,7 @@ class LanguageSubState extends MusicBeatSubstate
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 		}
 
-		if(controls.ACCEPT)
+		if(controls.ACCEPT || _mobileAccept)
 		{
 			FlxG.sound.play(Paths.sound('confirmMenu'), 0.6);
 			ClientPrefs.data.language = languages[curSelected];
@@ -167,6 +168,8 @@ class LanguageSubState extends MusicBeatSubstate
 			Language.reloadPhrases();
 			changedLanguage = true;
 		}
+		
+		_mobileAccept = false; // تصفير متغير اللمس
 	}
 
 	function changeSelected(change:Int = 0)

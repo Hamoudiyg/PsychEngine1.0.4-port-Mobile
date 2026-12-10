@@ -13,6 +13,9 @@ import objects.Note;
 import shaders.RGBPalette;
 import shaders.RGBPalette.RGBShaderReference;
 
+// تم إضافة استيراد BitmapData هنا
+import openfl.display.BitmapData;
+
 class NotesColorSubState extends MusicBeatSubstate
 {
 	var onModeColumn:Bool = true;
@@ -42,7 +45,6 @@ class NotesColorSubState extends MusicBeatSubstate
 	var modeBG:FlxSprite;
 	var notesBG:FlxSprite;
 
-	// controller support
 	var controllerPointer:FlxSprite;
 	var _lastControllerMode:Bool = false;
 	var tipTxt:FlxText;
@@ -561,6 +563,7 @@ class NotesColorSubState extends MusicBeatSubstate
 		alphabetR.text = Std.string(col.red);
 		alphabetG.text = Std.string(col.green);
 		alphabetB.text = Std.string(col.blue);
-		alphabetHex.text = col.toHex().substr(1).toUpperCase();
+		// تم إصلاح استدعاء toHex هنا
+		alphabetHex.text = StringTools.hex(col.rgb, 6).toUpperCase();
 	}
 }

@@ -18,6 +18,7 @@ class ControlsSubState extends MusicBeatSubstate
 {
 	var curSelected:Int = 0;
 	var curAlt:Bool = false;
+	private var _mobileAccept:Bool = false; // متغير جديد لدعم اللمس
 
 	var options:Array<Dynamic> = [
 		[true, 'NOTES'],
@@ -304,7 +305,7 @@ class ControlsSubState extends MusicBeatSubstate
 								curSelected = index;
 								updateText();
 							} else {
-								FlxG.keys.justPressed.ENTER = true; // فتح إعادة التعيين
+								_mobileAccept = true; // تفعيل زر الدخول
 							}
 						}
 					},
@@ -328,7 +329,7 @@ class ControlsSubState extends MusicBeatSubstate
 			if(FlxG.keys.justPressed.UP || FlxG.gamepads.anyJustPressed(DPAD_UP) || FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_UP)) updateText(-1);
 			else if(FlxG.keys.justPressed.DOWN || FlxG.gamepads.anyJustPressed(DPAD_DOWN) || FlxG.gamepads.anyJustPressed(LEFT_STICK_DIGITAL_DOWN)) updateText(1);
 
-			if(FlxG.keys.justPressed.ENTER || FlxG.gamepads.anyJustPressed(START) || FlxG.gamepads.anyJustPressed(A))
+			if(FlxG.keys.justPressed.ENTER || FlxG.gamepads.anyJustPressed(START) || FlxG.gamepads.anyJustPressed(A) || _mobileAccept)
 			{
 				if(options[curOptions[curSelected]][1] != defaultKey)
 				{
@@ -487,6 +488,8 @@ class ControlsSubState extends MusicBeatSubstate
 				}
 			}
 		}
+		
+		_mobileAccept = false; // تصفير متغير اللمس
 		super.update(elapsed);
 	}
 

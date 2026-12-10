@@ -31,6 +31,8 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	public var rpcTitle:String;
 
 	public var bg:FlxSprite;
+	
+	private var _mobileAccept:Bool = false; // متغير جديد لدعم اللمس
 
 	#if mobile
 	private var scrollHandler:TouchScrollHandler;
@@ -53,7 +55,6 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
 
-		// avoids lagspikes while scrolling through menus!
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
 
@@ -156,7 +157,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 							curSelected = index;
 							changeSelection();
 						} else {
-							controls.ACCEPT = true; // النقر على الخيار المحدد يعمل كـ Accept
+							_mobileAccept = true; // النقر على الخيار المحدد
 						}
 					}
 				},
@@ -186,7 +187,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 			switch(curOption.type)
 			{
 				case BOOL:
-					if(controls.ACCEPT)
+					if(controls.ACCEPT || _mobileAccept)
 					{
 						FlxG.sound.play(Paths.sound('scrollMenu'));
 						curOption.setValue((curOption.getValue() == true) ? false : true);
@@ -195,7 +196,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 					}
 
 				case KEYBIND:
-					if(controls.ACCEPT)
+					if(controls.ACCEPT || _mobileAccept)
 					{
 						bindingBlack = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 						bindingBlack.scale.set(FlxG.width, FlxG.height);
@@ -324,6 +325,8 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		if(nextAccept > 0) {
 			nextAccept -= 1;
 		}
+		
+		_mobileAccept = false; // تصفير متغير اللمس في نهاية الإطار
 	}
 
 	function bindingKeyUpdate(elapsed:Float)

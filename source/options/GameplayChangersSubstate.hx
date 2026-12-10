@@ -21,6 +21,8 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	private var curOption(get, never):GameplayOption;
 	function get_curOption() return optionsArray[curSelected];
 
+	private var _mobileAccept:Bool = false; // متغير جديد لدعم اللمس
+
 	#if mobile
 	var scrollHandler:TouchScrollHandler;
 	#end
@@ -172,7 +174,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 							curSelected = index;
 							changeSelection();
 						} else {
-							controls.ACCEPT = true;
+							_mobileAccept = true;
 						}
 					}
 				},
@@ -201,7 +203,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			var usesCheckbox:Bool = (curOption.type == BOOL);
 			if(usesCheckbox)
 			{
-				if(controls.ACCEPT)
+				if(controls.ACCEPT || _mobileAccept)
 				{
 					FlxG.sound.play(Paths.sound('scrollMenu'));
 					curOption.setValue((curOption.getValue() == true) ? false : true);
@@ -341,6 +343,8 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		if(nextAccept > 0) {
 			nextAccept -= 1;
 		}
+		
+		_mobileAccept = false; // تصفير متغير اللمس
 		super.update(elapsed);
 	}
 
