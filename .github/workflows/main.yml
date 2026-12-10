@@ -87,11 +87,16 @@ jobs:
 
       - name: Patch Lime Android Gradle Template
         run: |
-          LIME_DIR=$(haxelib path lime | head -n 1)
-          GRADLE_TPL="${LIME_DIR}templates/android/template/app/build.gradle"
-          if [ -f "$GRADLE_TPL" ] && ! grep -q "namespace" "$GRADLE_TPL"; then
-            sed -i 's/android {/android {\n    namespace "::APP_PACKAGE::"/' "$GRADLE_TPL"
-          fi
+          PKG_NAME="com.hamoudiyg.psychengine"
+          while IFS= read -r lib_dir; do
+            [ -d "$lib_dir" ] || continue
+            while IFS= read -r -d '' gradle_file; do
+              if grep -q "android {" "$gradle_file" && ! grep -q "namespace" "$gradle_file"; then
+                sed -i "s/android {/android {\n    namespace \"$PKG_NAME\"/" "$gradle_file"
+              fi
+              sed -i "s/::APP_PACKAGE::/$PKG_NAME/g" "$gradle_file"
+            done < <(find "$lib_dir" -path "*/android/*/app/build.gradle" -print0 2>/dev/null)
+          done < <(haxelib path lime | grep -v '^-')
 
       - name: Skip SScript setup mode
         run: echo 'oy9:showMacroty8:loopCosti25y10:includeAllfg' >> ~/settings.cocoa
