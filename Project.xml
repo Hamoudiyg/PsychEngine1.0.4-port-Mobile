@@ -35,8 +35,8 @@
 	<android minimum-sdk-version="24" target-sdk-version="35" if="android" />
 
 	<!-- إعدادات Gradle -->
-	<config:android gradle-version="8.13" if="android" />
-	<config:android gradle-plugin="8.13.0" if="android" />
+	<config:android gradle-version="7.6.3" if="android" />
+	<config:android gradle-plugin="7.4.2" if="android" />
 	<config:android useAndroidX="true" if="android" />
 	<config:android enableJetifier="true" if="android" />
 
@@ -118,7 +118,7 @@
 	<haxedef name="message.reporting" value="pretty" />
 	<haxeflag name="--macro" value="allowPackage('flash')" />
 	<haxeflag name="--macro" value="include('my.pack')" />
-	<haxedef name="hscriptPos" if="HSCRIPT_ALLOWED" />
+	<haxeflag name="hscriptPos" if="HSCRIPT_ALLOWED" />
 
 	<!-- _________________________________ Custom _______________________________ -->
 	<assets path='art/icons/iconOG.png' rename='icon.png' if="linux || mac" />
