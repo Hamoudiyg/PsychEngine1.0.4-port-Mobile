@@ -112,8 +112,9 @@ jobs:
 
       - name: Install Haxelib
         run: |
-          sudo apt-get install libvlc-dev
-          sudo apt-get install libvlccore-dev
+          sudo add-apt-repository -y universe
+          sudo apt-get update
+          sudo apt-get install -y libvlc-dev libvlccore-dev
           haxelib setup ~/haxelib
           haxelib install hxcpp > /dev/null --quiet
           chmod +x ./setup/unix.sh
@@ -157,14 +158,13 @@ jobs:
           haxelib setup C:/haxelib
           haxelib install hxcpp --skip-dependencies
           haxelib run hxcpp
-          .\"setup/windows.bat"
+          ."setup/windows.bat"
         shell: cmd
 
       - name: Install Git hxcpp
         run: haxelib git hxcpp https://github.com/HaxeFoundation/hxcpp.git
         shell: cmd
 
-      # ⭐ FIX: Use /d to change drive, and read haxelib path dynamically
       - name: Rebuild hxcpp CLI tool
         run: |
           for /f "tokens=*" %%a in ('haxelib config') do set HAXELIB_ROOT=%%a
@@ -180,7 +180,8 @@ jobs:
         run: echo "${{github.run_id}}" > VERSION
 
       - name: Compile
-        run: haxelib run lime build windows --app-version="4.0.0-${{ github.run_id}}"  -D officialBuild
+        run: haxelib run lime build Project.xml windows --app-version="4.0.0-${{ github.run_id}}" -D officialBuild
+        shell: cmd
 
       - name: Publish Artifact
         uses: actions/upload-artifact@v4.3.4
@@ -220,7 +221,7 @@ jobs:
         run: echo "${{github.run_id}}" > VERSION
 
       - name: Compile
-        run: haxelib run lime build mac --app-version="4.0.0-${{ github.run_id}}"  -D officialBuild
+        run: haxelib run lime build Project.xml mac --app-version="4.0.0-${{ github.run_id}}" -D officialBuild
 
       - name: Publish Artifact
         uses: actions/upload-artifact@v4.3.4
