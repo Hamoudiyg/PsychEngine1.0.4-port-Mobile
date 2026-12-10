@@ -24,10 +24,6 @@ class StorageUtil
 	public static var initialized:Bool = false;
 	public static var initError:String = null;
 
-	// ============================================================
-	// التهيئة
-	// ============================================================
-
 	public static function init():Void
 	{
 		if (initialized) return;
@@ -88,10 +84,6 @@ class StorageUtil
 		trace('[StorageUtil] Ready at "' + externalDirectory + '"');
 	}
 
-	// ============================================================
-	// الصلاحيات
-	// ============================================================
-
 	public static function hasStoragePermission():Bool {
 		#if (android && lime)
 		try {
@@ -116,7 +108,7 @@ class StorageUtil
 		#if (android && lime)
 		try {
 			var pkg:String = Application.current.meta.get('packageName');
-			if (pkg == null || pkg.length == 0) pkg = 'com.Hamoudiyg.PsychEngine1.0.4';
+			if (pkg == null || pkg.length == 0) pkg = 'com.hamoudiyg.psychengine';
 
 			var getActivity = JNI.createStaticMethod('org/haxe/lime/Lime', 'getActivity', '()Landroid/app/Activity;', true);
 			var uriParse = JNI.createStaticMethod('android/net/Uri', 'parse', '(Ljava/lang/String;)Landroid/net/Uri;', true);
@@ -136,10 +128,6 @@ class StorageUtil
 		}
 		#end
 	}
-
-	// ============================================================
-	// نسخ الأصول والمودات
-	// ============================================================
 
 	public static function copyBundledFiles():Void {
 		#if sys
@@ -196,10 +184,6 @@ class StorageUtil
 	}
 	#end
 
-	// ============================================================
-	// مساعدات المسارات
-	// ============================================================
-
 	public static function resolve(path:String):String {
 		if (path == null) return externalDirectory;
 		if (path.length == 0) return externalDirectory;
@@ -248,10 +232,6 @@ class StorageUtil
 		return false;
 	}
 
-	/**
-	 * قراءة محتوى ملف نصي من التخزين الخارجي.
-	 * تُستخدم من CustomPad.load() و MobileControls لقراءة ملفات الإعداد.
-	 */
 	public static function getContent(path:String):String {
 		#if sys
 		try {
@@ -270,25 +250,12 @@ class StorageUtil
 		if (!exists(file)) saveContent(file, '');
 	}
 
-	// ============================================================
-	// مسارات المودات (تُستدعى من Paths.hx)
-	// ============================================================
-
-	/**
-	 * المسار الخارجي الكامل لمود محدد:
-	 *   modsPath()            → <external>/mods/
-	 *   modsPath('myMod')     → <external>/mods/myMod
-	 */
 	public static function modsPath(key:String = ''):String
 	{
 		var base:String = ensureTrailingSlash(join(MODS_FOLDER));
 		if (key == null || key.length == 0) return base;
 		return base + key;
 	}
-
-	// ============================================================
-	// Android-specific
-	// ============================================================
 
 	#if android
 	static function androidExternalFilesPath():String {
@@ -301,7 +268,7 @@ class StorageUtil
 		} catch (e:Dynamic) {
 			trace('[StorageUtil] ERROR reading packageName: ' + e);
 		}
-		return '/storage/emulated/0/Android/data/com.Hamoudiyg.PsychEngine1.0.4/files/';
+		return '/storage/emulated/0/Android/data/com.hamoudiyg.psychengine/files/';
 	}
 	#end
 
