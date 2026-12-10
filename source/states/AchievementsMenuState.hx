@@ -3,6 +3,7 @@ package states;
 import flixel.FlxObject;
 import flixel.util.FlxSort;
 import objects.Bar;
+import flixel.math.FlxPoint;
 
 #if ACHIEVEMENTS_ALLOWED
 class AchievementsMenuState extends MusicBeatState
@@ -149,6 +150,31 @@ class AchievementsMenuState extends MusicBeatState
 	override function update(elapsed:Float) {
 		if(!goingBack && options.length > 1)
 		{
+			#if mobile
+			// دعم اللمس المباشر لتحديد الإنجازات
+			var list:Array<FlxTouch> = FlxG.touches.list;
+			if (list != null) {
+				for (touch in list) {
+					if (touch == null || !touch.justPressed) continue;
+					for (i in 0...grpOptions.members.length) {
+						var spr = grpOptions.members[i];
+						if (touch.overlaps(spr, FlxG.camera)) {
+							if (curSelected == i) {
+								// النقر مرة أخرى على الإنجاز المحدد (اختياري: إعادة تعيين)
+								if(options[curSelected].unlocked || options[curSelected].curProgress > 0) {
+									openSubState(new ResetAchievementSubstate());
+								}
+							} else {
+								curSelected = i;
+								_changeSelection();
+							}
+							break;
+						}
+					}
+				}
+			}
+			#end
+
 			var add:Int = 0;
 			if (controls.UI_LEFT_P) add = -1;
 			else if (controls.UI_RIGHT_P) add = 1;
@@ -180,17 +206,14 @@ class AchievementsMenuState extends MusicBeatState
 				{
 					var diff:Int = curSelected - (Math.floor(curSelected / MAX_PER_ROW) * MAX_PER_ROW);
 					curSelected += add * MAX_PER_ROW;
-					//trace('Before correction: $curSelected');
 					if(curSelected < 0)
 					{
 						curSelected += Math.ceil(options.length / MAX_PER_ROW) * MAX_PER_ROW;
 						if(curSelected >= options.length) curSelected -= MAX_PER_ROW;
-						//trace('Pass 1: $curSelected');
 					}
 					if(curSelected >= options.length)
 					{
 						curSelected = diff;
-						//trace('Pass 2: $curSelected');
 					}
 
 					_changeSelection();
@@ -294,6 +317,19 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 
 	override function update(elapsed:Float)
 	{
+		#if mobile
+		// دعم اللمس للـ Yes/No
+		var list:Array<FlxTouch> = FlxG.touches.list;
+		if (list != null) {
+			for (touch in list) {
+				if (touch != null && touch.justPressed) {
+					if (touch.overlaps(yesText)) { onYes = true; updateOptions(); controls.ACCEPT = true; }
+					else if (touch.overlaps(noText)) { onYes = false; updateOptions(); controls.ACCEPT = true; }
+				}
+			}
+		}
+		#end
+
 		if(controls.BACK)
 		{
 			close();

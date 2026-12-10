@@ -24,10 +24,9 @@ import lime.graphics.Image;
 #end
 
 #if desktop
-import backend.ALSoftConfig; // Just to make sure DCE doesn't remove this, since it's not directly referenced anywhere else.
+import backend.ALSoftConfig;
 #end
 
-//crash handler stuff
 #if CRASH_HANDLER
 import openfl.events.UncaughtErrorEvent;
 import haxe.CallStack;
@@ -36,27 +35,23 @@ import haxe.io.Path;
 
 import backend.Highscore;
 
-// NATIVE API STUFF, YOU CAN IGNORE THIS AND SCROLL //
 #if (linux && !debug)
 @:cppInclude('./external/gamemode_client.h')
 @:cppFileCode('#define GAMEMODE_AUTO')
 #end
 
-// // // // // // // // //
 class Main extends Sprite
 {
 	public static final game = {
-		width: 1280, // WINDOW width
-		height: 720, // WINDOW height
-		initialState: TitleState, // initial game state
-		framerate: 60, // default framerate
-		skipSplash: true, // if the default flixel splash screen should be skipped
-		startFullscreen: false // if the game should start at fullscreen mode
+		width: 1280,
+		height: 720,
+		initialState: TitleState,
+		framerate: 60,
+		skipSplash: true,
+		startFullscreen: false
 	};
 
 	public static var fpsVar:FPSCounter;
-
-	// You can pretty much ignore everything from here on - your code should go in your states.
 
 	public static function main():Void
 	{
@@ -73,16 +68,116 @@ class Main extends Sprite
 
 		#if mobile
 		mobile.StorageUtil.init();
-		if (mobile.StorageUtil.initError != null) {
-			trace("[Main] STORAGE ERROR: " + mobile.StorageUtil.initError);
+
+		// إن لم تكن صلاحية "الوصول لكل الملفات" ممنوحة، نطلبها ونتوقف
+		if (!mobile.StorageUtil.hasStoragePermission()) {
+			showPermissionGate();
+			return;
 		}
+
+		// عند الوصول هنا: الصلاحية ممنوحة فعلاً
+		mobile.StorageUtil.copyBundledFiles();
 		#end
 
+		launchGame();
+	}
+
+	// ============================================================
+	// بوابة الصلاحيات (Android فقط)
+	// ============================================================
+	#if mobile
+	var _gateSprite:Sprite = null;
+	var _gateText:openfl.text.TextField = null;
+	var _gateButton:Sprite = null;
+
+	function showPermissionGate():Void
+	{
+		_gateSprite = new Sprite();
+
+		var bg = new openfl.display.Sprite();
+		bg.graphics.beginFill(0x1E1E1E);
+		bg.graphics.drawRect(0, 0, Lib.current.stage.stageWidth, Lib.current.stage.stageHeight);
+		bg.graphics.endFill();
+		_gateSprite.addChild(bg);
+
+		_gateText = new openfl.text.TextField();
+		_gateText.text = "Storage permission is required.\n\nTap the button below, enable \"All files access\" for this app,\nthen return to the game.";
+		_gateText.textColor = 0xFFFFFF;
+		_gateText.multiline = true;
+		_gateText.wordWrap = true;
+		_gateText.autoSize = openfl.text.TextFieldAutoSize.LEFT;
+		_gateText.x = 40;
+		_gateText.y = 40;
+		_gateText.width = Lib.current.stage.stageWidth - 80;
+		_gateSprite.addChild(_gateText);
+
+		// زر الطلب
+		_gateButton = new Sprite();
+		_gateButton.graphics.beginFill(0x3498DB);
+		_gateButton.graphics.drawRoundRect(0, 0, 300, 80, 12, 12);
+		_gateButton.graphics.endFill();
+		_gateButton.x = (Lib.current.stage.stageWidth - 300) / 2;
+		_gateButton.y = Lib.current.stage.stageHeight - 140;
+
+		var btnLabel = new openfl.text.TextField();
+		btnLabel.text = "Open Settings";
+		btnLabel.textColor = 0xFFFFFF;
+		btnLabel.autoSize = openfl.text.TextFieldAutoSize.CENTER;
+		btnLabel.x = (300 - btnLabel.width) / 2;
+		btnLabel.y = (80 - btnLabel.height) / 2;
+		_gateButton.addChild(btnLabel);
+
+		_gateButton.addEventListener(openfl.events.MouseEvent.CLICK, function(_) {
+			mobile.StorageUtil.requestStoragePermission();
+		});
+		// دعم لمسي أيضاً
+		_gateButton.addEventListener(openfl.events.TouchEvent.TOUCH_TAP, function(_) {
+			mobile.StorageUtil.requestStoragePermission();
+		});
+
+		_gateSprite.addChild(_gateButton);
+		addChild(_gateSprite);
+
+		// إصلاح: استخدام ENTER_FRAME بدلاً من haxe.Timer لمنع انهيار اللعبة
+		// haxe.Timer يعمل في Thread منفصل ولا يمكنه تعديل واجهة المستخدم
+		addEventListener(Event.ENTER_FRAME, onPermissionPoll);
+	}
+
+	function onPermissionPoll(?e:Event):Void
+	{
+		if (!mobile.StorageUtil.hasStoragePermission()) return;
+
+		// الصلاحية منحت — نظّف وأزل المستمع
+		removeEventListener(Event.ENTER_FRAME, onPermissionPoll);
+
+		if (_gateSprite != null && _gateSprite.parent != null) {
+			_gateSprite.parent.removeChild(_gateSprite);
+		}
+		_gateSprite = null;
+		_gateText = null;
+		_gateButton = null;
+
+		trace('[Main] Storage permission granted, continuing launch.');
+
+		try {
+			mobile.StorageUtil.copyBundledFiles();
+		} catch (e:Dynamic) {
+			trace('[Main] copyBundledFiles failed: ' + e);
+		}
+
+		launchGame();
+	}
+	#end
+
+	// ============================================================
+	// بدء اللعبة الفعلي (منطق new() الأصلي)
+	// ============================================================
+	function launchGame():Void
+	{
 		#if VIDEOS_ALLOWED
 		hxvlc.util.Handle.init(#if (hxvlc >= "1.8.0")  ['--no-lua'] #end);
 		#end
-		// ... باقي الكود كما هو تماماً
-
+		
 		#if LUA_ALLOWED
 		Mods.pushGlobalMods();
 		#end
@@ -164,7 +259,7 @@ class Main extends Sprite
 		}
 		#end
 
-		#if (linux || mac) // fix the app icon not showing up on the Linux Panel / Mac Dock
+		#if (linux || mac)
 		var icon = Image.fromFile("icon.png");
 		Lib.current.stage.window.setIcon(icon);
 		#end
@@ -178,6 +273,11 @@ class Main extends Sprite
 		FlxG.game.focusLostFramerate = 60;
 		FlxG.keys.preventDefaultKeys = [TAB];
 		
+		#if mobile
+		// تفعيل MobileScaleMode لحل مشكلة الشاشة السوداء ودعم النوتش
+		FlxG.scaleMode = new mobile.MobileScaleMode();
+		#end
+		
 		#if CRASH_HANDLER
 		Lib.current.loaderInfo.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, onCrash);
 		#end
@@ -186,7 +286,6 @@ class Main extends Sprite
 		DiscordClient.prepare();
 		#end
 
-		// shader coords fix
 		FlxG.signals.gameResized.add(function (w, h) {
 		     if (FlxG.cameras != null) {
 			   for (cam in FlxG.cameras.list) {
@@ -194,7 +293,6 @@ class Main extends Sprite
 					resetSpriteCache(cam.flashSprite);
 			   }
 			}
-
 			if (FlxG.game != null)
 			resetSpriteCache(FlxG.game);
 		});
@@ -207,8 +305,6 @@ class Main extends Sprite
 		}
 	}
 
-	// Code was entirely made by sqirra-rng for their fnf engine named "Izzy Engine", big props to them!!!
-	// very cool person for real they don't get enough credit for their work
 	#if CRASH_HANDLER
 	function onCrash(e:UncaughtErrorEvent):Void
 	{
@@ -234,8 +330,6 @@ class Main extends Sprite
 		}
 
 		errMsg += "\nUncaught Error: " + e.error;
-		// remove if you're modding and want the crash log message to contain the link
-		// please remember to actually modify the link for the github page to report the issues to.
 		#if officialBuild
 		errMsg += "\nPlease report this error to the GitHub page: https://github.com/ShadowMario/FNF-PsychEngine";
 		#end

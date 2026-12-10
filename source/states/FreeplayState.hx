@@ -11,6 +11,7 @@ import options.GameplayChangersSubstate;
 import substates.ResetScoreSubState;
 
 import flixel.math.FlxMath;
+import flixel.math.FlxPoint;
 import flixel.util.FlxDestroyUtil;
 
 import openfl.utils.Assets;
@@ -19,7 +20,7 @@ import haxe.Json;
 import flixel.input.touch.FlxTouch;
 
 #if mobile
-import mobile.MobileMenuInput;
+import mobile.TouchScrollHandler;
 #end
 
 class FreeplayState extends MusicBeatState
@@ -57,7 +58,11 @@ class FreeplayState extends MusicBeatState
 
 	var player:MusicPlayer;
 
-	var _mobileAccept:Bool = false; // <-- ADDED
+	var _mobileAccept:Bool = false;
+
+	#if mobile
+	var scrollHandler:TouchScrollHandler;
+	#end
 
 	override function create()
 	{
@@ -65,7 +70,9 @@ class FreeplayState extends MusicBeatState
 		PlayState.isStoryMode = false;
 		WeekData.reloadWeekFiles(false);
 
-		#if mobile MobileMenuInput.attach(this); #end
+		#if mobile
+		scrollHandler = new TouchScrollHandler(50);
+		#end
 
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence("In the Menus", null);
@@ -219,27 +226,45 @@ class FreeplayState extends MusicBeatState
 
 		#if mobile
 		if (!player.playingMusic) {
-			var tappedIndex:Int = MobileMenuInput.tapIndex(grpSongs.members);
-			if (tappedIndex != -1) {
-				if (tappedIndex != curSelected) {
-					curSelected = tappedIndex;
-					changeSelection();
-				} else {
-					_mobileAccept = true;
+			// دعم النقر على نص الصعوبة لتغييرها
+			var list:Array<FlxTouch> = FlxG.touches.list;
+			if (list != null) {
+				for (touch in list) {
+					if (touch == null || !touch.justPressed) continue;
+					if (touch.overlaps(diffText)) {
+						changeDiff(1);
+						_updateSongLastDifficulty();
+					}
 				}
 			}
 
-			if (MobileMenuInput.anyTap()) {
-				var list:Array<FlxTouch> = FlxG.touches.list;
-				if (list != null) {
-					for (touch in list) {
-						if (touch == null || !touch.justPressed) continue;
-						if (touch.overlaps(diffText)) {
-							changeDiff(1);
-							_updateSongLastDifficulty();
+			// استخدام مدير التمرير الجديد (Swipe & Tap)
+			if (scrollHandler != null) {
+				scrollHandler.update(
+					true, // enabled
+					true, // allowScroll
+					function(x, y) { // البحث عن العنصر
+						for (i in 0...grpSongs.members.length) {
+							var item = grpSongs.members[i];
+							if (item.visible && item.overlapsPoint(new FlxPoint(x, y))) return i;
 						}
+						return -1;
+					},
+					function(index, x, y) { // عند النقر (Tap)
+						if (index != -1) {
+							if (index != curSelected) {
+								curSelected = index;
+								changeSelection();
+							} else {
+								_mobileAccept = true;
+							}
+						}
+					},
+					function(direction) { // عند السحب (Swipe)
+						changeSelection(direction);
+						holdTime = 0;
 					}
-				}
+				);
 			}
 		}
 		#end
@@ -426,7 +451,7 @@ class FreeplayState extends MusicBeatState
 		}
 		else if ((controls.ACCEPT || _mobileAccept) && !player.playingMusic)
 		{
-			_mobileAccept = false; // <-- RESET
+			_mobileAccept = false;
 
 			persistentUpdate = false;
 			var songLowercase:String = Paths.formatToSongPath(songs[curSelected].songName);

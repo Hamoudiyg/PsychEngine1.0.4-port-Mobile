@@ -39,6 +39,14 @@ class ErrorState extends MusicBeatState
 		errorSine += 180 * elapsed;
 		errorText.alpha = 1 - Math.sin((Math.PI * errorSine) / 180);
 
+		#if mobile
+		// النقر في أي مكان يعمل كـ Accept
+		if (FlxG.touches.justPressed || FlxG.mouse.justPressed) {
+			if (acceptCallback != null) acceptCallback();
+			else if (backCallback != null) backCallback();
+		}
+		#end
+
 		if(controls.ACCEPT && acceptCallback != null)
 			acceptCallback();
 		else if(controls.BACK && backCallback != null)

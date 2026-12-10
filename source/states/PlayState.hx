@@ -1695,6 +1695,20 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+
+		#if mobile
+		if (mobileControls != null)
+			mobileControls.processTouches();
+		#end
+
+		#if mobile
+		// 1) امسح justPressed/justReleased من الإطار السابق
+		Controls.mobileClearTransient();
+		// 2) حدّث أزرار اللمس الآن حتى يراها keysCheck() في نفس الإطار
+		if (mobileControls != null && startedCountdown && !paused && !inCutscene && !isDead && !endingSong)
+			mobileControls.updateInput(elapsed);
+		#end
+
 		if(!inCutscene && !paused && !freezeCamera) {
 			FlxG.camera.followLerp = 0.04 * cameraSpeed * playbackRate;
 			var idleAnim:Bool = (boyfriend.getAnimationName().startsWith('idle') || boyfriend.getAnimationName().startsWith('danceLeft') || boyfriend.getAnimationName().startsWith('danceRight'));
@@ -3176,15 +3190,13 @@ class PlayState extends MusicBeatState
 	override function destroy()
 	{
 		#if mobile
-		try {
-			if (mobileControls != null) {
-				remove(mobileControls);
-				mobileControls.destroy();
-				mobileControls = null;
-			}
-		} catch (e:Dynamic) {}
+		if (mobileControls != null) {
+			remove(mobileControls, true);
+			mobileControls.destroy();
+			mobileControls = null;
+		}
+		Controls.mobileResetAll();
 		#end
-		// ... باقي كود destroy الأصلي
 
 		if (psychlua.CustomSubstate.instance != null)
 		{

@@ -269,7 +269,12 @@ class MainMenuState extends MusicBeatState
 				MusicBeatState.switchState(new TitleState());
 			}
 
-			if (controls.ACCEPT || (FlxG.mouse.justPressed && allowMouse))
+			var touchAccept:Bool = false;
+			#if mobile
+			if (FlxG.touches.justPressed) touchAccept = true;
+			#end
+
+			if (controls.ACCEPT || (FlxG.mouse.justPressed && allowMouse) || touchAccept)
 			{
 				FlxG.sound.play(Paths.sound('confirmMenu'));
 				selectedSomethin = true;

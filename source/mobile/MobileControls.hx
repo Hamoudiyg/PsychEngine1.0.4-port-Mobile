@@ -10,18 +10,18 @@ class MobileControls extends FlxGroup
 {
 	public static var instance:MobileControls = null;
 
-	// تم حذف السطر public var camera:FlxCamera; لأن FlxBasic يحتوي عليه بالفعل
 	public var buttons:Array<TouchButton> = [];
 	public var mode:MobileControlMode = MobileControlMode.HITBOX;
 	public var onPause:Void->Void = null;
-
-	/** False while a substate (pause menu) is open, so gameplay buttons ignore taps. */
 	public var inputActive:Bool = true;
+
+	/** يمنع معالجة اللمس مرتين في نفس الإطار إذا استدعى PlayState.processTouches() يدوياً. */
+	var _touchesProcessedThisFrame:Bool = false;
 
 	public function new(camera:FlxCamera, ?onPause:Void->Void)
 	{
 		super();
-		this.camera = camera; // تعيين المتغير الموروث
+		this.camera = camera;
 		this.onPause = onPause;
 		instance = this;
 	}
@@ -30,7 +30,6 @@ class MobileControls extends FlxGroup
 	// Building
 	// ------------------------------------------------------------------
 
-	/** (Re)builds the whole layout for the given mode (or the saved mode). */
 	public function build(?newMode:MobileControlMode):Void
 	{
 		clearButtons();
@@ -38,19 +37,15 @@ class MobileControls extends FlxGroup
 
 		mode = newMode != null ? newMode : MobileConfig.getMode();
 
-		try
-		{
-			switch (mode)
-			{
+		try {
+			switch (mode) {
 				case MobileControlMode.CUSTOM_PAD:
 					CustomPad.build(this, CustomPad.load());
 				default:
 					Hitbox.build(this, mode);
 			}
-		}
-		catch (e:Dynamic)
-		{
-			trace('[MobileControls] Could not build "$mode" layout, falling back to Hitbox: $e');
+		} catch (e:Dynamic) {
+			trace('[MobileControls] Could not build "$mode", falling back to Hitbox: $e');
 			clearButtons();
 			Hitbox.build(this, MobileControlMode.HITBOX);
 		}
@@ -62,7 +57,8 @@ class MobileControls extends FlxGroup
 		setInputActive(true);
 	}
 
-	public function addButton(id:String, ?control:String, ?key:FlxKey, x:Float, y:Float, width:Float, height:Float, ?label:String, ?shape:String):TouchButton
+	public function addButton(id:String, ?control:String, ?key:FlxKey, x:Float, y:Float, width:Float, height:Float,
+			?label:String, ?shape:String):TouchButton
 	{
 		var button:TouchButton = new TouchButton(id, x, y, width, height, camera, control, key, label, shape);
 		addButtonObject(button);
@@ -94,14 +90,12 @@ class MobileControls extends FlxGroup
 	public function applyButtonAlpha():Void
 	{
 		var alpha:Float = MobileConfig.getButtonAlpha();
-		for (button in buttons)
-			button.setAlpha(alpha);
+		for (button in buttons) button.setAlpha(alpha);
 	}
 
 	public function clearButtons():Void
 	{
-		for (button in buttons)
-			removeButtonArt(button);
+		for (button in buttons) removeButtonArt(button);
 		buttons = [];
 	}
 
@@ -117,13 +111,24 @@ class MobileControls extends FlxGroup
 	// Runtime
 	// ------------------------------------------------------------------
 
+	/**
+	 * معالجة اللمس يدوياً. منادتها من PlayState.update() قبل قراءة الإدخال
+	 * تُلغي تأخر الإطار الواحد (zero-latency). اختيارية: إذا لم تُستدعَ،
+	 * ستُستدعى تلقائياً من update() مع تأخر إطار واحد.
+	 */
+	public function processTouches():Void
+	{
+		if (_touchesProcessedThisFrame) return;
+		_touchesProcessedThisFrame = true;
+
+		for (button in buttons) button.updateFrame();
+		handleTouches();
+	}
+
 	override public function update(elapsed:Float):Void
 	{
-		for (button in buttons)
-			button.updateFrame();
-
-		handleTouches();
-
+		processTouches();
+		_touchesProcessedThisFrame = false;
 		super.update(elapsed);
 	}
 
@@ -131,43 +136,33 @@ class MobileControls extends FlxGroup
 	{
 		if (!inputActive) return;
 
-		// Releases first, so a button can be reused by a new touch in the same frame.
-		for (button in buttons)
-		{
+		// الإفلات أولاً (لكي تُتاح الأزرار لنقرة جديدة في نفس الإطار)
+		for (button in buttons) {
 			if (button.touchID < 0) continue;
-
 			var touch:FlxTouch = FlxG.touches.getByID(button.touchID);
-			if (touch == null || !touch.pressed)
-				button.release();
+			if (touch == null || !touch.pressed) button.release();
 		}
 
 		var list:Array<FlxTouch> = FlxG.touches.list;
 		if (list == null) return;
 
-		for (touch in list)
-		{
+		for (touch in list) {
 			if (touch == null || !touch.justPressed) continue;
-
 			var button:TouchButton = findButtonFor(touch);
-			if (button != null)
-			{
+			if (button != null) {
 				button.touchID = touch.touchPointID;
 				button.press();
 			}
 		}
 	}
 
-	/** Topmost button under the touch wins, so overlapping pads stay predictable. */
 	public function findButtonFor(touch:FlxTouch):TouchButton
 	{
 		if (touch == null) return null;
-
 		var i:Int = buttons.length - 1;
-		while (i >= 0)
-		{
+		while (i >= 0) {
 			var button:TouchButton = buttons[i];
-			if (button.touchID < 0 && button.containsTouch(touch))
-				return button;
+			if (button.touchID < 0 && button.containsTouch(touch)) return button;
 			i--;
 		}
 		return null;
@@ -182,8 +177,7 @@ class MobileControls extends FlxGroup
 
 	function setSpritesVisible(value:Bool):Void
 	{
-		for (button in buttons)
-		{
+		for (button in buttons) {
 			if (button.bg != null) button.bg.visible = value;
 			if (button.label != null) button.label.visible = value;
 		}
@@ -191,19 +185,17 @@ class MobileControls extends FlxGroup
 
 	public function releaseAllButtons():Void
 	{
-		for (button in buttons)
-			button.release();
+		for (button in buttons) button.release();
 		VirtualKeyboard.releaseAll();
 	}
 
 	// ------------------------------------------------------------------
-	// Queries (also used by the Lua/HScript hooks)
+	// Queries
 	// ------------------------------------------------------------------
 
 	public function getButton(id:String):TouchButton
 	{
-		for (button in buttons)
-			if (button.id == id) return button;
+		for (button in buttons) if (button.id == id) return button;
 		return null;
 	}
 
@@ -214,29 +206,19 @@ class MobileControls extends FlxGroup
 	}
 
 	public function isExtraDown(index:Int):Bool
-	{
 		return isButtonDown(index == 1 ? 'extra1' : 'extra2');
-	}
 
 	public function anyDirectionDown():Bool
-	{
 		return isButtonDown('left') || isButtonDown('down') || isButtonDown('up') || isButtonDown('right');
-	}
 
 	public static function isActive():Bool
-	{
 		return instance != null && instance.inputActive;
-	}
 
 	public static function isDown(id:String):Bool
-	{
 		return instance != null && instance.isButtonDown(id);
-	}
 
 	public static function extraDown(index:Int):Bool
-	{
 		return instance != null && instance.isExtraDown(index);
-	}
 
 	// ------------------------------------------------------------------
 	// Cleanup

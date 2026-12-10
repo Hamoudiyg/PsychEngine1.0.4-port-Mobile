@@ -8,7 +8,6 @@ typedef CustomPadButtonData = {
 	var id:String;
 	@:optional var control:String;
 	@:optional var key:String;
-	/** Fractions of the screen (0..1), so the pad adapts to every phone. */
 	var x:Float;
 	var y:Float;
 	var w:Float;
@@ -23,14 +22,6 @@ typedef CustomPadData = {
 	var buttons:Array<CustomPadButtonData>;
 }
 
-/**
- * Fully data driven pad. The layout lives in `<external files>/custompad.json`,
- * so it can be edited from the in-game editor (`CustomPadState`) or with any
- * text editor / `adb pull` + `adb push`, without touching the source code.
- *
- * A missing or broken file always falls back to the built-in layout, a bad pad
- * can never soft-lock the game.
- */
 class CustomPad
 {
 	public static var FILE_NAME:String = 'custompad.json';
@@ -50,8 +41,9 @@ class CustomPad
 				createButton('down', 'note_down', null, 0.14, 0.70, 0.11, 0.21, 'down'),
 				createButton('up', 'note_up', null, 0.74, 0.70, 0.11, 0.21, 'up'),
 				createButton('right', 'note_right', null, 0.86, 0.70, 0.11, 0.21, 'right'),
-				createButton('extra1', null, 'SPACE', 0.86, 0.47, 0.10, 0.19, 'extra'),
-				createButton('extra2', null, 'SPACE', 0.74, 0.47, 0.10, 0.19, 'extra')
+				// key = null → يُستخدم MobileConfig.getExtraKeyName كمرجع دائم
+				createButton('extra1', null, null, 0.86, 0.47, 0.10, 0.19, 'extra'),
+				createButton('extra2', null, null, 0.74, 0.47, 0.10, 0.19, 'extra')
 			]
 		};
 	}
@@ -59,21 +51,14 @@ class CustomPad
 	static function createButton(id:String, control:String, key:String, x:Float, y:Float, w:Float, h:Float, shape:String):CustomPadButtonData
 	{
 		return {
-			id: id,
-			control: control,
-			key: key,
-			x: x,
-			y: y,
-			w: w,
-			h: h,
-			label: '',
-			shape: shape,
-			visible: true
+			id: id, control: control, key: key,
+			x: x, y: y, w: w, h: h,
+			label: '', shape: shape, visible: true
 		};
 	}
 
 	// ------------------------------------------------------------------
-	// Loading / saving
+	// Load / Save
 	// ------------------------------------------------------------------
 
 	public static function load():CustomPadData
@@ -81,13 +66,10 @@ class CustomPad
 		var raw:String = StorageUtil.getContent(filePath());
 		if (raw == null || raw.length == 0) return defaultData();
 
-		try
-		{
+		try {
 			var data:CustomPadData = fromDynamic(Json.parse(raw));
 			if (data != null && data.buttons.length > 0) return data;
-		}
-		catch (e:Dynamic)
-		{
+		} catch (e:Dynamic) {
 			trace('[CustomPad] Broken custompad.json, using the default layout: $e');
 		}
 		return defaultData();
@@ -97,12 +79,9 @@ class CustomPad
 	{
 		if (data == null) return false;
 		data.version = VERSION;
-		try
-		{
+		try {
 			return StorageUtil.saveContent(filePath(), Json.stringify(data));
-		}
-		catch (e:Dynamic)
-		{
+		} catch (e:Dynamic) {
 			trace('[CustomPad] Could not save the layout: $e');
 			return false;
 		}
@@ -119,7 +98,6 @@ class CustomPad
 		for (entry in (rawButtons : Array<Dynamic>))
 		{
 			if (entry == null) continue;
-
 			var id:String = readString(entry, 'id', null);
 			if (id == null || id.length == 0) continue;
 
@@ -140,7 +118,7 @@ class CustomPad
 
 		if (buttons.length == 0) return null;
 
-		// The four note directions are mandatory, otherwise the pad is unplayable.
+		// الأزرار الاتجاهية الأربعة إلزامية
 		var defaults:CustomPadData = defaultData();
 		for (required in defaults.buttons)
 		{
@@ -148,9 +126,7 @@ class CustomPad
 			var found:Bool = false;
 			for (button in buttons)
 				if (button.control == required.control) found = true;
-
-			if (!found)
-			{
+			if (!found) {
 				required.visible = true;
 				buttons.push(required);
 			}
@@ -160,7 +136,7 @@ class CustomPad
 	}
 
 	// ------------------------------------------------------------------
-	// Building the real buttons
+	// البناء الفعلي
 	// ------------------------------------------------------------------
 
 	public static function build(controls:MobileControls, data:CustomPadData):Void
@@ -177,24 +153,29 @@ class CustomPad
 			var control:String = button.control;
 			var key:FlxKey = FlxKey.NONE;
 
+			// الأزرار الإضافية: المفتاح دائماً من MobileConfig (وليس من JSON)
+			// حتى يعكس ما يختاره اللاعب في OptionsState.
+			var extraIndex:Int = extraIndexFor(button.id);
+
 			if (control == null || control.length == 0)
 			{
-				var keyName:String = button.key;
-				if (keyName == null || keyName.length == 0)
+				if (extraIndex > 0)
 				{
-					var extraIndex:Int = extraIndexFor(button.id);
-					if (extraIndex > 0) keyName = MobileConfig.getExtraKeyName(extraIndex);
+					key = MobileConfig.getExtraKey(extraIndex);
 				}
-
-				if (keyName != null && keyName.length > 0)
-					key = FlxKey.fromString(keyName);
+				else
+				{
+					var keyName:String = button.key;
+					if (keyName != null && keyName.length > 0)
+						key = FlxKey.fromString(keyName);
+				}
 			}
 
+			// التسمية
 			var label:String = button.label;
 			if (label == null || label.length == 0)
 			{
-				var labelIndex:Int = extraIndexFor(button.id);
-				if (labelIndex > 0) label = MobileConfig.extraKeyLabel(labelIndex);
+				if (extraIndex > 0) label = MobileConfig.extraKeyLabel(extraIndex);
 				else if (control == null && button.key != null && button.key.length > 0)
 					label = MobileConfig.keyDisplayName(button.key);
 			}
@@ -202,7 +183,9 @@ class CustomPad
 			var width:Float = button.w * screenW;
 			var height:Float = button.h * screenH;
 
-			controls.addButton(button.id, control, key, button.x * screenW, button.y * screenH, width, height, label,
+			controls.addButton(button.id, control, key,
+				button.x * screenW, button.y * screenH,
+				width, height, label,
 				button.shape == null ? shapeFor(button.id) : button.shape);
 		}
 	}
@@ -222,8 +205,7 @@ class CustomPad
 	static function shapeFor(id:String):String
 	{
 		if (id == null) return '';
-		return switch (id)
-		{
+		return switch (id) {
 			case 'left', 'down', 'up', 'right': id;
 			case 'pause': 'pause';
 			default: 'extra';
@@ -232,7 +214,7 @@ class CustomPad
 
 	static function clamp01(value:Float):Float
 	{
-		if (value != value) return 0; // NaN
+		if (value != value) return 0;
 		if (value < 0) return 0;
 		if (value > 1) return 1;
 		return value;
@@ -247,9 +229,7 @@ class CustomPad
 	}
 
 	static function emptyToNull(value:String):String
-	{
 		return (value == null || value.length == 0) ? null : value;
-	}
 
 	static function readString(source:Dynamic, field:String, def:String):String
 	{
@@ -263,7 +243,7 @@ class CustomPad
 		var value:Dynamic = Reflect.field(source, field);
 		if (value == null) return def;
 		var parsed:Float = Std.parseFloat(Std.string(value));
-		if (parsed != parsed) return def; // NaN
+		if (parsed != parsed) return def;
 		return parsed;
 	}
 

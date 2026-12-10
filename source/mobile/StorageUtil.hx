@@ -14,12 +14,16 @@ class StorageUtil
 	public static var ASSETS_FOLDER:String = 'assets';
 	public static var MODS_LIST_FILE:String = 'modsList.txt';
 
+	public static var COPY_FULL_ASSETS:Bool = false;
+
 	public static var externalDirectory:String = '';
 	public static var usingExternalStorage:Bool = false;
 	public static var initialized:Bool = false;
 	public static var initError:String = null;
 
-	static var _writeTestName:String = '.psychengine_storage_test';
+	// ============================================================
+	// التهيئة
+	// ============================================================
 
 	public static function init():Void
 	{
@@ -30,21 +34,15 @@ class StorageUtil
 		var fallbacks:Array<String> = [];
 
 		#if android
-		// محاولة 1: من meta packageName
 		var androidDir:String = androidExternalFilesPath();
 		if (androidDir != null) preferred.push(androidDir);
 
-		// محاولة 2: من userDirectory إذا كان يحتوي على /Android/data/
 		var userDir:String = safeUserDirectory();
-		if (userDir != null)
-		{
-			if (userDir.indexOf('/Android/data/') > -1)
-				preferred.push(userDir);
-			else
-				fallbacks.push(userDir);
+		if (userDir != null) {
+			if (userDir.indexOf('/Android/data/') > -1) preferred.push(userDir);
+			else fallbacks.push(userDir);
 		}
 
-		// محاولة 3: internal storage
 		var appStorage:String = safeApplicationStorageDirectory();
 		if (appStorage != null) fallbacks.push(appStorage);
 		#else
@@ -52,32 +50,17 @@ class StorageUtil
 		#end
 
 		var chosen:String = null;
-		var chosenIsExternal:Bool = false;
-
-		for (dir in preferred)
-		{
-			if (dir == null || dir.length == 0) continue;
-			chosen = ensureTrailingSlash(dir);
-			chosenIsExternal = true;
-			break;
+		for (dir in preferred) {
+			if (dir != null && dir.length > 0) { chosen = ensureTrailingSlash(dir); break; }
 		}
 
-		if (chosen == null)
-		{
-			for (dir in fallbacks)
-			{
-				if (dir == null || dir.length == 0) continue;
-				if (isUsableDirectory(dir))
-				{
-					chosen = ensureTrailingSlash(dir);
-					chosenIsExternal = false;
-					break;
-				}
+		if (chosen == null) {
+			for (dir in fallbacks) {
+				if (dir != null && dir.length > 0 && isUsableDirectory(dir)) { chosen = ensureTrailingSlash(dir); break; }
 			}
 		}
 
-		if (chosen == null)
-		{
+		if (chosen == null) {
 			#if sys
 			try { chosen = ensureTrailingSlash(Sys.getCwd()); } catch (e:Dynamic) { chosen = './'; }
 			#else
@@ -86,12 +69,8 @@ class StorageUtil
 		}
 
 		externalDirectory = chosen;
-		usingExternalStorage = chosenIsExternal;
-
 		#if sys
-		try {
-			if (externalDirectory.length > 0) Sys.setCwd(externalDirectory);
-		} catch (e:Dynamic) {}
+		try { if (externalDirectory.length > 0) Sys.setCwd(externalDirectory); } catch (e:Dynamic) {}
 		#end
 
 		try {
@@ -103,90 +82,151 @@ class StorageUtil
 			initError = "Failed to create directories: " + e;
 		}
 
-		trace('[StorageUtil] Ready at "' + externalDirectory + '" (external: ' + usingExternalStorage + ')');
+		trace('[StorageUtil] Ready at "' + externalDirectory + '"');
 	}
 
-	// --- Path helpers ---
+	// ============================================================
+	// الصلاحيات
+	// ============================================================
 
-	public static function resolve(path:String):String
-	{
+	public static function hasStoragePermission():Bool {
+		#if android
+		try {
+			var versionClass = openfl.utils.JNI.createStaticClass('android/os/Build$VERSION');
+			var sdkInt:Int = versionClass.get('SDK_INT');
+			if (sdkInt >= 30) {
+				var env = openfl.utils.JNI.createStaticClass('android/os/Environment');
+				var result = env.callStatic('isExternalStorageManager');
+				return result == true;
+			}
+			return true;
+		} catch (e:Dynamic) {
+			trace('[StorageUtil] hasStoragePermission error: ' + e);
+			return false;
+		}
+		#else
+		return true;
+		#end
+	}
+
+	public static function requestStoragePermission():Void {
+		#if android
+		try {
+			var pkg = Application.current.meta.get('packageName');
+			var intentClass = openfl.utils.JNI.createStaticClass('android/content/Intent');
+			var uriClass    = openfl.utils.JNI.createStaticClass('android/net/Uri');
+			var limeClass   = openfl.utils.JNI.createStaticClass('org/haxe/lime/Lime');
+			var activity    = limeClass.callStatic('getActivity');
+			var uri         = uriClass.callStatic('parse', 'package:' + pkg);
+			var intent      = intentClass.new('android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION');
+			intent.call('setData', uri);
+			activity.call('startActivity', intent);
+			trace('[StorageUtil] Permission request intent sent.');
+		} catch (e:Dynamic) {
+			trace('[StorageUtil] requestStoragePermission failed: ' + e);
+		}
+		#end
+	}
+
+	// ============================================================
+	// نسخ الأصول والمودات
+	// ============================================================
+
+	public static function copyBundledFiles():Void {
+		#if sys
+		var markFile = join('.bundled_copied_v2');
+		if (FileSystem.exists(markFile)) {
+			trace('[StorageUtil] Bundled files already copied. Skipping.');
+			return;
+		}
+
+		trace('[StorageUtil] Copying bundled mods and assets to external storage...');
+
+		var totalMods:Int = copyFromAssets('mods/', join('mods/'));
+
+		var assetFolders:Array<String> = COPY_FULL_ASSETS
+			? ['assets/fonts/', 'assets/shared/', 'assets/week_assets/', 'assets/songs/', 'assets/videos/']
+			: ['assets/fonts/', 'assets/shared/', 'assets/week_assets/'];
+
+		var totalAssets:Int = 0;
+		for (folder in assetFolders)
+			totalAssets += copyFromAssets(folder, join(folder));
+
+		try { File.saveContent(markFile, 'true'); }
+		catch (e:Dynamic) { trace('[StorageUtil] Failed to write copy marker: ' + e); }
+
+		trace('[StorageUtil] Copy complete. mods=' + totalMods + ', assets=' + totalAssets);
+		#end
+	}
+
+	#if sys
+	static function copyFromAssets(prefix:String, destPrefix:String):Int {
+		var count = 0;
+		try {
+			var allAssets:Array<String> = lime.utils.Assets.list();
+			for (asset in allAssets) {
+				if (asset == null || !StringTools.startsWith(asset, prefix)) continue;
+				var relative:String = asset.substr(prefix.length);
+				if (relative.length == 0) continue;
+
+				var dest:String = destPrefix + relative;
+				var parent:String = haxe.io.Path.directory(dest);
+				if (parent != null && parent.length > 0) createDirectory(parent);
+				if (FileSystem.exists(dest)) continue;
+
+				var bytes:haxe.io.Bytes = lime.utils.Assets.getBytes(asset);
+				if (bytes != null && bytes.length > 0) {
+					File.saveBytes(dest, bytes);
+					count++;
+				}
+			}
+		} catch (e:Dynamic) {
+			trace('[StorageUtil] copyFromAssets("' + prefix + '") error: ' + e);
+		}
+		return count;
+	}
+	#end
+
+	// ============================================================
+	// مساعدات المسارات
+	// ============================================================
+
+	public static function resolve(path:String):String {
 		if (path == null) return externalDirectory;
 		if (path.length == 0) return externalDirectory;
-		if (isAbsolute(path)) return path;
+		if (path.charAt(0) == '/') return path;
 		return externalDirectory + path;
 	}
 
 	public static function join(relative:String):String return resolve(relative);
-	public static function modsPath(key:String = ''):String return resolve(MODS_FOLDER + '/' + key);
-	public static function assetsPath(key:String = ''):String return resolve(ASSETS_FOLDER + '/' + key);
-	public static function modsListPath():String return resolve(MODS_LIST_FILE);
 
-	inline public static function isAbsolute(path:String):Bool
-	{
-		if (path == null || path.length == 0) return false;
-		if (path.charAt(0) == '/') return true;
-		if (path.length > 1 && path.charAt(1) == ':') return true;
-		return false;
-	}
-
-	public static function ensureTrailingSlash(path:String):String
-	{
+	public static function ensureTrailingSlash(path:String):String {
 		if (path == null || path.length == 0) return path;
 		var last:String = path.charAt(path.length - 1);
 		if (last == '/' || last == '\\') return path;
 		return path + '/';
 	}
 
-	// --- Safe filesystem helpers ---
-
-	public static function exists(path:String):Bool
-	{
+	public static function exists(path:String):Bool {
 		#if sys
 		try { return FileSystem.exists(resolve(path)); } catch (e:Dynamic) {}
 		#end
 		return false;
 	}
 
-	public static function isDirectory(path:String):Bool
-	{
+	public static function createDirectory(path:String):Bool {
 		#if sys
 		try {
 			var full = resolve(path);
-			return FileSystem.exists(full) && FileSystem.isDirectory(full);
+			if (FileSystem.exists(full)) return FileSystem.isDirectory(full);
+			FileSystem.createDirectory(full);
+			return true;
 		} catch (e:Dynamic) {}
 		#end
 		return false;
 	}
 
-	public static function readDirectory(path:String):Array<String>
-	{
-		var result:Array<String> = [];
-		#if sys
-		try {
-			var full = resolve(path);
-			if (FileSystem.exists(full) && FileSystem.isDirectory(full)) {
-				var contents = FileSystem.readDirectory(full);
-				if (contents != null) return contents;
-			}
-		} catch (e:Dynamic) {}
-		#end
-		return result;
-	}
-
-	public static function getContent(path:String):String
-	{
-		#if sys
-		try {
-			var full = resolve(path);
-			if (FileSystem.exists(full) && !FileSystem.isDirectory(full))
-				return File.getContent(full);
-		} catch (e:Dynamic) {}
-		#end
-		return null;
-	}
-
-	public static function saveContent(path:String, data:String):Bool
-	{
+	public static function saveContent(path:String, data:String):Bool {
 		#if sys
 		try {
 			var full = resolve(path);
@@ -199,81 +239,77 @@ class StorageUtil
 		return false;
 	}
 
-	public static function createDirectory(path:String):Bool
-	{
+	/**
+	 * قراءة محتوى ملف نصي من التخزين الخارجي.
+	 * تُستخدم من CustomPad.load() و MobileControls لقراءة ملفات الإعداد.
+	 */
+	public static function getContent(path:String):String {
 		#if sys
 		try {
 			var full = resolve(path);
-			if (FileSystem.exists(full)) return FileSystem.isDirectory(full);
-			FileSystem.createDirectory(full);
-			return true;
+			if (FileSystem.exists(full) && !FileSystem.isDirectory(full))
+				return File.getContent(full);
 		} catch (e:Dynamic) {
-			try {
-				var parts = resolve(path).replace('\\', '/').split('/');
-				var current = path.charAt(0) == '/' ? '/' : '';
-				for (part in parts) {
-					if (part == null || part.length == 0) continue;
-					current = current.length > 0 && current.charAt(current.length - 1) == '/' ? current + part : current + '/' + part;
-					if (!FileSystem.exists(current)) FileSystem.createDirectory(current);
-				}
-				return true;
-			} catch (e2:Dynamic) {}
+			trace('[StorageUtil] getContent error for "$path": ' + e);
 		}
 		#end
-		return false;
+		return null;
 	}
 
-	public static function ensureDefaultModsList():Void
+	public static function ensureDefaultModsList():Void {
+		var file = join(MODS_LIST_FILE);
+		if (!exists(file)) saveContent(file, '');
+	}
+
+	// ============================================================
+	// مسارات المودات (تُستدعى من Paths.hx)
+	// ============================================================
+
+	/**
+	 * المسار الخارجي الكامل لمود محدد:
+	 *   modsPath()            → <external>/mods/
+	 *   modsPath('myMod')     → <external>/mods/myMod
+	 */
+	public static function modsPath(key:String = ''):String
 	{
-		if (exists(MODS_LIST_FILE)) return;
-		saveContent(MODS_LIST_FILE, '');
+		var base:String = ensureTrailingSlash(join(MODS_FOLDER));
+		if (key == null || key.length == 0) return base;
+		return base + key;
 	}
 
-	// --- Internals ---
+	// ============================================================
+	// Android-specific
+	// ============================================================
 
 	#if android
-	static function androidExternalFilesPath():String
-	{
+	static function androidExternalFilesPath():String {
 		try {
-			var pkg:String = null;
-			if (Application.current != null && Application.current.meta != null)
-				pkg = Application.current.meta.get('packageName');
-			if (pkg != null && pkg.length > 0)
+			var pkg = Application.current.meta.get('packageName');
+			if (pkg != null && pkg.length > 0) {
 				return '/storage/emulated/0/Android/data/' + pkg + '/files/';
-		} catch (e:Dynamic) {}
-
-		// Fallback: hardcoded for Pibby Corrupted mod
-		return '/storage/emulated/0/Android/data/com.shadowmario.psychengine/files/';
+			}
+			trace('[StorageUtil] WARNING: meta.get("packageName") returned null!');
+		} catch (e:Dynamic) {
+			trace('[StorageUtil] ERROR reading packageName: ' + e);
+		}
+		return '/storage/emulated/0/Android/data/com.Hamoudiyg.PsychEngine1.0.4/files/';
 	}
 	#end
 
-	static function safeUserDirectory():String
-	{
-		try {
-			var d = LimeSystem.userDirectory;
-			if (d != null && d.length > 0) return d;
-		} catch (e:Dynamic) {}
+	static function safeUserDirectory():String {
+		try { var d = LimeSystem.userDirectory; if (d != null && d.length > 0) return d; } catch (e:Dynamic) {}
 		return null;
 	}
 
-	static function safeApplicationStorageDirectory():String
-	{
-		try {
-			var d = LimeSystem.applicationStorageDirectory;
-			if (d != null && d.length > 0) return d;
-		} catch (e:Dynamic) {}
+	static function safeApplicationStorageDirectory():String {
+		try { var d = LimeSystem.applicationStorageDirectory; if (d != null && d.length > 0) return d; } catch (e:Dynamic) {}
 		return null;
 	}
 
-	static function isUsableDirectory(dir:String):Bool
-	{
+	static function isUsableDirectory(dir:String):Bool {
 		#if sys
-		try {
-			var full = ensureTrailingSlash(dir);
-			return FileSystem.exists(full) && FileSystem.isDirectory(full);
-		} catch (e:Dynamic) { return false; }
-		#else
-		return true;
+		try { var full = ensureTrailingSlash(dir); return FileSystem.exists(full) && FileSystem.isDirectory(full); } catch (e:Dynamic) {}
 		#end
+		return true;
 	}
 }

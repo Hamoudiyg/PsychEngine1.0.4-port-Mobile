@@ -12,26 +12,12 @@ class MobileConfig
 		MobileControlMode.CUSTOM_PAD
 	];
 
-	/** Keys the extra buttons can be mapped to. Keep this list short and useful. */
 	public static var EXTRA_KEY_CHOICES:Array<String> = [
-		'SPACE',
-		'CONTROL',
-		'SHIFT',
-		'ALT',
-		'Z',
-		'X',
-		'C',
-		'V',
-		'B',
-		'TAB',
-		'ENTER',
-		'ONE',
-		'TWO'
+		'SPACE', 'CONTROL', 'SHIFT', 'ALT', 'Z', 'X', 'C', 'V', 'B', 'TAB', 'ENTER', 'ONE', 'TWO'
 	];
 
 	public static inline var DEFAULT_BUTTON_ALPHA:Float = 0.5;
 
-	// Helper: Read a field from ClientPrefs.data with a fallback
 	static function readField(field:String, defaultValue:Dynamic):Dynamic
 	{
 		if (ClientPrefs.data == null) return defaultValue;
@@ -40,7 +26,6 @@ class MobileConfig
 		return value;
 	}
 
-	// Helper: Write a field to ClientPrefs.data
 	static function writeField(field:String, value:Dynamic):Void
 	{
 		if (ClientPrefs.data == null) return;
@@ -49,13 +34,13 @@ class MobileConfig
 
 	public static function getMode():MobileControlMode
 	{
-		var value:String = Std.string(readField('mobileControlMode', 'HITBOX'));
+		var value:String = Std.string(readField('mobileControlMode', 'HITBOX_EXTRA_SINGLE'));
 		return switch (value)
 		{
-			case 'HITBOX_EXTRA_SINGLE': MobileControlMode.HITBOX_EXTRA_SINGLE;
+			case 'HITBOX': MobileControlMode.HITBOX;
 			case 'HITBOX_EXTRA_TWO': MobileControlMode.HITBOX_EXTRA_TWO;
 			case 'CUSTOM_PAD': MobileControlMode.CUSTOM_PAD;
-			default: MobileControlMode.HITBOX;
+			default: MobileControlMode.HITBOX_EXTRA_SINGLE;
 		}
 	}
 
@@ -68,10 +53,10 @@ class MobileConfig
 	{
 		return switch (mode)
 		{
-			case MobileControlMode.HITBOX_EXTRA_SINGLE: 'Hitbox Extra Single';
-			case MobileControlMode.HITBOX_EXTRA_TWO: 'Hitbox Extra Two';
+			case MobileControlMode.HITBOX_EXTRA_SINGLE: 'Hitbox (1 Extra)';
+			case MobileControlMode.HITBOX_EXTRA_TWO: 'Hitbox (2 Extras)';
 			case MobileControlMode.CUSTOM_PAD: 'Custom Pad';
-			default: 'Hitbox';
+			default: 'Hitbox (4 Keys)';
 		}
 	}
 
@@ -85,10 +70,6 @@ class MobileConfig
 		return MODES[next];
 	}
 
-	// ------------------------------------------------------------------
-	// Buttons
-	// ------------------------------------------------------------------
-
 	public static function getButtonAlpha():Float
 	{
 		return clampAlpha(Std.parseFloat(Std.string(readField('mobileButtonAlpha', DEFAULT_BUTTON_ALPHA))));
@@ -101,30 +82,15 @@ class MobileConfig
 
 	public static function clampAlpha(value:Float):Float
 	{
-		if (value != value) return DEFAULT_BUTTON_ALPHA; // NaN
+		if (value != value) return DEFAULT_BUTTON_ALPHA;
 		if (value < 0.15) return 0.15;
 		if (value > 1) return 1;
 		return value;
 	}
 
-	public static function showPauseButton():Bool
-	{
-		return readField('mobilePauseButton', true) != false;
-	}
-
-	public static function showMenuButtons():Bool
-	{
-		return readField('mobileMenuButtons', true) != false;
-	}
-
-	public static function useCustomTextures():Bool
-	{
-		return readField('mobileCustomTextures', true) != false;
-	}
-
-	// ------------------------------------------------------------------
-	// Extra buttons (EXTRA_1 / EXTRA_2)
-	// ------------------------------------------------------------------
+	public static function showPauseButton():Bool return readField('mobilePauseButton', true) != false;
+	public static function showMenuButtons():Bool return readField('mobileMenuButtons', true) != false;
+	public static function useCustomTextures():Bool return readField('mobileCustomTextures', true) != false;
 
 	public static function getExtraKeyName(index:Int):String
 	{
@@ -148,7 +114,6 @@ class MobileConfig
 		return FlxKey.fromString(getExtraKeyName(index));
 	}
 
-	/** Cycles the key of an extra button through EXTRA_KEY_CHOICES, used by the options menu. */
 	public static function cycleExtraKey(index:Int, change:Int = 1):String
 	{
 		var current:Int = EXTRA_KEY_CHOICES.indexOf(getExtraKeyName(index));
@@ -168,7 +133,6 @@ class MobileConfig
 		return name;
 	}
 
-	/** `CONTROL` reads badly on a button, `CTRL` fits. */
 	public static function keyDisplayName(name:String):String
 	{
 		if (name == null || name.length == 0) return 'SPACE';

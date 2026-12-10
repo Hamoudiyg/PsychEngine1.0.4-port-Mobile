@@ -307,6 +307,22 @@ class ModsMenuState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
+
+		#if mobile
+		// النقر على المودات في القائمة اليسرى لتحديدها
+		if (FlxG.touches.justPressed) {
+			for (i in 0...modsGroup.members.length) {
+				var mod = modsGroup.members[i];
+				if (mod.visible && FlxG.touches.getFirst().overlaps(mod)) {
+					curSelectedMod = i;
+					changeSelectedMod();
+					break;
+				}
+			}
+		}
+		#end
+
+
 		if(controls.BACK && hoveringOnMods)
 		{
 			saveTxt();

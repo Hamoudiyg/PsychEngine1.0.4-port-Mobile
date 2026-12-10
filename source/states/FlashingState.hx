@@ -1,7 +1,6 @@
 package states;
 
 import flixel.FlxSubState;
-
 import flixel.effects.FlxFlicker;
 import lime.app.Application;
 
@@ -52,6 +51,26 @@ class FlashingState extends MusicBeatState
 			super.update(elapsed);
 			return;
 		}
+
+		#if mobile
+		var list:Array<FlxTouch> = FlxG.touches.list;
+		if (list != null) {
+			for (touch in list) {
+				if (touch != null && touch.justPressed) {
+					if (touch.overlaps(texts.members[1])) { // Yes
+						isYes = true;
+						updateItems();
+						controls.ACCEPT = true;
+					} else if (touch.overlaps(texts.members[2])) { // No
+						isYes = false;
+						updateItems();
+						controls.ACCEPT = true;
+					}
+				}
+			}
+		}
+		#end
+
 		var back:Bool = controls.BACK;
 		if (controls.UI_LEFT_P || controls.UI_RIGHT_P) {
 			FlxG.sound.play(Paths.sound("scrollMenu"), 0.7);
@@ -85,7 +104,6 @@ class FlashingState extends MusicBeatState
 	}
 
 	function updateItems() {
-		// it's clunky but it works.
 		texts.members[1].alpha = isYes ? 1.0 : 0.6;
 		texts.members[2].alpha = isYes ? 0.6 : 1.0;
 	}

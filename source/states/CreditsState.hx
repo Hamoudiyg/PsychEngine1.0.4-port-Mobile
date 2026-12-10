@@ -1,6 +1,11 @@
 package states;
 
 import objects.AttachedSprite;
+import flixel.math.FlxPoint;
+
+#if mobile
+import mobile.TouchScrollHandler;
+#end
 
 class CreditsState extends MusicBeatState
 {
@@ -17,10 +22,13 @@ class CreditsState extends MusicBeatState
 
 	var offsetThing:Float = -75;
 
+	#if mobile
+	var scrollHandler:TouchScrollHandler;
+	#end
+
 	override function create()
 	{
 		#if DISCORD_ALLOWED
-		// Updating Discord Rich Presence
 		DiscordClient.changePresence("In the Menus", null);
 		#end
 
@@ -32,6 +40,10 @@ class CreditsState extends MusicBeatState
 		
 		grpOptions = new FlxTypedGroup<Alphabet>();
 		add(grpOptions);
+
+		#if mobile
+		scrollHandler = new TouchScrollHandler(50);
+		#end
 
 		#if MODS_ALLOWED
 		for (mod in Mods.parseList().enabled) pushModCreditsToList(mod);
@@ -99,7 +111,6 @@ class CreditsState extends MusicBeatState
 				icon.xAdd = optionText.width + 10;
 				icon.sprTracker = optionText;
 	
-				// using a FlxGroup is too much fuss!
 				iconArray.push(icon);
 				add(icon);
 				Mods.currentModDirectory = '';
@@ -118,9 +129,8 @@ class CreditsState extends MusicBeatState
 		add(descBox);
 
 		descText = new FlxText(50, FlxG.height + offsetThing - 25, 1180, "", 32);
-		descText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER/*, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK*/);
+		descText.setFormat(Paths.font("vcr.ttf"), 32, FlxColor.WHITE, CENTER);
 		descText.scrollFactor.set();
-		//descText.borderSize = 2.4;
 		descBox.sprTracker = descText;
 		add(descText);
 
@@ -134,6 +144,36 @@ class CreditsState extends MusicBeatState
 	var holdTime:Float = 0;
 	override function update(elapsed:Float)
 	{
+		#if mobile
+		if (!quitting && scrollHandler != null) {
+			scrollHandler.update(
+				true, 
+				true, 
+				function(x, y) {
+					for (i in 0...grpOptions.members.length) {
+						var item = grpOptions.members[i];
+						if (item.visible && !unselectableCheck(i) && item.overlapsPoint(new FlxPoint(x, y))) return i;
+					}
+					return -1;
+				},
+				function(index, x, y) {
+					if (index != -1) {
+						if (index != curSelected) {
+							curSelected = index;
+							changeSelection();
+						} else if (creditsStuff[curSelected][3] != null && creditsStuff[curSelected][3].length > 4) {
+							CoolUtil.browserLoad(creditsStuff[curSelected][3]); // فتح الرابط عند النقر
+						}
+					}
+				},
+				function(direction) {
+					changeSelection(direction);
+					holdTime = 0;
+				}
+			);
+		}
+		#end
+
 		if (FlxG.sound.music.volume < 0.7)
 		{
 			FlxG.sound.music.volume += 0.5 * elapsed;
@@ -215,7 +255,6 @@ class CreditsState extends MusicBeatState
 		while(unselectableCheck(curSelected));
 
 		var newColor:FlxColor = CoolUtil.colorFromString(creditsStuff[curSelected][4]);
-		//trace('The BG color is: $newColor');
 		if(newColor != intendedColor)
 		{
 			intendedColor = newColor;
@@ -255,7 +294,6 @@ class CreditsState extends MusicBeatState
 		var creditsFile:String = Paths.mods(folder + '/data/credits.txt');
 		
 		#if TRANSLATIONS_ALLOWED
-		//trace('/data/credits-${ClientPrefs.data.language}.txt');
 		var translatedCredits:String = Paths.mods(folder + '/data/credits-${ClientPrefs.data.language}.txt');
 		#end
 
