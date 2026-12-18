@@ -7,9 +7,15 @@ on:
     branches: [ main, experimental ]
   workflow_dispatch:
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   buildAndroid:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     env:
       ANDROID_API: "36"
@@ -17,6 +23,7 @@ jobs:
       NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r30-lts-linux.zip"
       JAVA_VERSION: "21"
       HAXE_VERSION: "4.3.7"
+      GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
 
     steps:
       - name: Checkout repository
@@ -27,8 +34,9 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
 
-      - name: Install Android SDK packages (no setup-android trap)
+      - name: Install Android SDK packages
         run: |
           set -e
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -44,7 +52,15 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
+      - name: Cache Android NDK
+        id: cache-ndk
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
+          key: android-ndk-${{ runner.os }}-${{ env.NDK_VERSION }}
+
       - name: Install Android NDK (auto-resolve or fallback)
+        if: steps.cache-ndk.outputs.cache-hit != 'true'
         run: |
           set -e
           SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -81,10 +97,23 @@ jobs:
           echo "ANDROID_NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
           echo "NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
 
+      - name: Export NDK env on cache hit
+        if: steps.cache-ndk.outputs.cache-hit == 'true'
+        run: |
+          NDK_DEST="/usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}"
+          echo "ANDROID_NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
+          echo "NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
+
       - name: Setup Haxe 4.3.7
         uses: krdlab/setup-haxe@master
         with:
           haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Cache haxelib
+        uses: actions/cache@v4
+        with:
+          path: ~/haxelib
+          key: haxelib-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ hashFiles('setup/mobile.sh', 'Project.xml') }}
 
       - name: Run Mobile Setup & Build hxcpp.n
         run: |
@@ -94,24 +123,45 @@ jobs:
       - name: Generate Version Tag
         run: echo "${{ github.run_id }}" > VERSION
 
-      - name: Compile Android APK (64-bit arm64-v8a)
+      - name: Configure Lime for Android
         run: |
           set -e
+          mkdir -p "$HOME/.lime"
+
+          if [ ! -f "$HOME/.lime/config.xml" ]; then
+            yes "" | haxelib run lime setup android >/dev/null 2>&1 || true
+          fi
+
+          if [ ! -f "$HOME/.lime/config.xml" ] || ! grep -q 'id="android"' "$HOME/.lime/config.xml"; then
+            python3 - <<'PY'
+          import os
+          path = os.path.expanduser("~/.lime/config.xml")
+          content = f"""<config>
+            <section id="android">
+              <set name="sdk" value="{os.environ['ANDROID_SDK_ROOT']}" />
+              <set name="ndk" value="{os.environ['ANDROID_NDK_ROOT']}" />
+              <set name="java" value="{os.environ['JAVA_HOME']}" />
+            </section>
+          </config>
+          """
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(content)
+          PY
+          fi
+
           haxelib run lime config ANDROID_SDK "$ANDROID_SDK_ROOT"
           haxelib run lime config ANDROID_NDK "$ANDROID_NDK_ROOT"
           haxelib run lime config JAVA_HOME "$JAVA_HOME"
+          cat "$HOME/.lime/config.xml"
 
-          if [ ! -f "$HOME/.lime/config.xml" ]; then
-            printf '\n\n\n\n' | haxelib run lime setup android || true
-            haxelib run lime config ANDROID_SDK "$ANDROID_SDK_ROOT"
-            haxelib run lime config ANDROID_NDK "$ANDROID_NDK_ROOT"
-            haxelib run lime config JAVA_HOME "$JAVA_HOME"
-          fi
-
+      - name: Compile Android APK (64-bit arm64-v8a)
+        run: |
           haxelib run lime build Project.xml android -release -Dfinal -Dmobile -DMOBILE_CONTROLS -Darm64-v8a --app-version="4.0.0-${{ github.run_id }}"
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: androidBuild-arm64
           path: export/release/android/bin/app/build/outputs/apk/release/*.apk
+          if-no-files-found: ignore
