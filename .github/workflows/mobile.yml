@@ -14,161 +14,91 @@ concurrency:
 jobs:
   buildAndroid:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
     env:
       ANDROID_API: "36"
       NDK_VERSION: "r30-lts"
       NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r30-lts-linux.zip"
-      JAVA_VERSION: "21"
       HAXE_VERSION: "4.3.7"
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup JDK 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Cache Gradle (optional, after first build)
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: |
+            ~/haxelib
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ env.JAVA_VERSION }}-${{ hashFiles('setup/mobile.sh', 'Project.xml') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-${{ env.JAVA_VERSION }}-
+            /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
+          key: mobile-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ env.NDK_VERSION }}-${{ hashFiles('setup/mobile.sh', 'Project.xml') }}
+          restore-keys: mobile-${{ runner.os }}-${{ env.HAXE_VERSION }}-
 
-      - name: Install Android SDK packages
+      - name: Bootstrap Toolchain (JDK 21, Haxe 4.3.7, SDK, NDK)
         run: |
-          set -e
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq openjdk-21-jdk unzip curl
+
+          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")"
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          NDK_ROOT="$SDK_ROOT/ndk/$NDK_VERSION"
+
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
-
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
-            "platform-tools" \
-            "platforms;android-${{ env.ANDROID_API }}" \
-            "build-tools;${{ env.ANDROID_API }}.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-$ANDROID_API" "build-tools;$ANDROID_API.0.0"
 
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-
-      - name: Cache Android NDK
-        id: cache-ndk
-        uses: actions/cache@v4
-        with:
-          path: /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
-          key: android-ndk-${{ runner.os }}-${{ env.NDK_VERSION }}
-
-      - name: Install Android NDK (auto-resolve or fallback)
-        if: steps.cache-ndk.outputs.cache-hit != 'true'
-        run: |
-          set -e
-          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
-          mkdir -p "$SDK_ROOT/ndk"
-
-          RESOLVED_URL=""
-          if [ -n "${NDK_ZIP_URL:-}" ] && curl -fsSIL "$NDK_ZIP_URL" >/dev/null 2>&1; then
-            RESOLVED_URL="$NDK_ZIP_URL"
-          else
-            XML_URL="https://dl.google.com/android/repository/repository2-1.xml"
-            RESOLVED_URL="$(curl -fsSL "$XML_URL" | grep -oE 'android-ndk-r(30|29|28|27)[a-z0-9-]*-linux\.zip' | head -n 1 | sed 's|^|https://dl.google.com/android/repository/|')"
+          if [ ! -d "$NDK_ROOT/toolchains" ]; then
+            mkdir -p "$SDK_ROOT/ndk"
+            URL="$NDK_ZIP_URL"
+            curl -fsSIL "$URL" >/dev/null 2>&1 || URL="$(curl -fsSL https://dl.google.com/android/repository/repository2-1.xml | grep -oE 'android-ndk-r(30|29|28|27)[a-z0-9-]*-linux\.zip' | head -n 1 | sed 's|^|https://dl.google.com/android/repository/|')"
+            curl -fsSL "$URL" -o /tmp/ndk.zip
+            unzip -q /tmp/ndk.zip -d /tmp/ndk_x
+            rm -rf "$NDK_ROOT" && mv /tmp/ndk_x/android-ndk-* "$NDK_ROOT"
+            rm -rf /tmp/ndk.zip /tmp/ndk_x
           fi
 
-          if [ -n "$RESOLVED_URL" ]; then
-            echo "Downloading NDK from: $RESOLVED_URL"
-            curl -fsSL "$RESOLVED_URL" -o /tmp/ndk.zip
-            unzip -q /tmp/ndk.zip -d /tmp/ndk_extract
-            NDK_DIR_NAME="$(basename "$RESOLVED_URL" -linux.zip)"
-            NDK_DEST="$SDK_ROOT/ndk/${NDK_VERSION:-$NDK_DIR_NAME}"
-            rm -rf "$NDK_DEST"
-            mv /tmp/ndk_extract/android-ndk-* "$NDK_DEST"
-            rm -rf /tmp/ndk.zip /tmp/ndk_extract
-          else
-            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-            [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
-            PKG="$("$SDKMANAGER" --sdk_root="$SDK_ROOT" --list 2>/dev/null | grep -oE 'ndk;[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)"
-            [ -n "$PKG" ] || PKG="ndk;27.2.12479018"
-            echo "Installing via sdkmanager: $PKG"
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "$PKG"
-            NDK_DEST="$SDK_ROOT/ndk/${PKG#ndk;}"
+          if ! haxe -version 2>/dev/null | grep -q "^${HAXE_VERSION}"; then
+            curl -fsSL "https://github.com/HaxeFoundation/haxe/releases/download/${HAXE_VERSION}/haxe-${HAXE_VERSION}-linux64.tar.gz" -o /tmp/haxe.tar.gz
+            sudo tar -xzf /tmp/haxe.tar.gz -C /usr/local --strip-components=1
+            rm -f /tmp/haxe.tar.gz
           fi
 
-          echo "ANDROID_NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
-          echo "NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
+          {
+            echo "JAVA_HOME=$JAVA_HOME"
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+            echo "ANDROID_NDK_ROOT=$NDK_ROOT"
+            echo "NDK_ROOT=$NDK_ROOT"
+            echo "PATH=$JAVA_HOME/bin:$SDK_ROOT/platform-tools:$PATH"
+          } >> "$GITHUB_ENV"
 
-      - name: Export NDK env on cache hit
-        if: steps.cache-ndk.outputs.cache-hit == 'true'
+      - name: Setup Project Libs & Lime Config
         run: |
-          NDK_DEST="/usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}"
-          echo "ANDROID_NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
-          echo "NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
+          set -euo pipefail
+          chmod +x ./setup/mobile.sh && sh ./setup/mobile.sh
+          haxelib install format --skip-dependencies || true
 
-      - name: Setup Haxe 4.3.7
-        uses: krdlab/setup-haxe@master
-        with:
-          haxe-version: ${{ env.HAXE_VERSION }}
-
-      - name: Cache haxelib
-        uses: actions/cache@v4
-        with:
-          path: ~/haxelib
-          key: haxelib-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ hashFiles('setup/mobile.sh', 'Project.xml') }}
-
-      - name: Run Mobile Setup & Build hxcpp.n
-        run: |
-          chmod +x ./setup/mobile.sh
-          sh ./setup/mobile.sh
-
-      - name: Generate Version Tag
-        run: echo "${{ github.run_id }}" > VERSION
-
-      - name: Configure Lime for Android
-        run: |
-          set -e
           mkdir -p "$HOME/.lime"
-
-          if [ ! -f "$HOME/.lime/config.xml" ]; then
-            yes "" | haxelib run lime setup android >/dev/null 2>&1 || true
-          fi
-
-          if [ ! -f "$HOME/.lime/config.xml" ] || ! grep -q 'id="android"' "$HOME/.lime/config.xml"; then
-            python3 - <<'PY'
-          import os
-          path = os.path.expanduser("~/.lime/config.xml")
-          content = f"""<config>
+          cat > "$HOME/.lime/config.xml" <<EOF
+          <config>
             <section id="android">
-              <set name="sdk" value="{os.environ['ANDROID_SDK_ROOT']}" />
-              <set name="ndk" value="{os.environ['ANDROID_NDK_ROOT']}" />
-              <set name="java" value="{os.environ['JAVA_HOME']}" />
+              <set name="sdk" value="${ANDROID_SDK_ROOT}" />
+              <set name="ndk" value="${ANDROID_NDK_ROOT}" />
+              <set name="java" value="${JAVA_HOME}" />
             </section>
           </config>
-          """
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(content)
-          PY
-          fi
-
+          EOF
           haxelib run lime config ANDROID_SDK "$ANDROID_SDK_ROOT"
           haxelib run lime config ANDROID_NDK "$ANDROID_NDK_ROOT"
           haxelib run lime config JAVA_HOME "$JAVA_HOME"
-          cat "$HOME/.lime/config.xml"
 
-      - name: Compile Android APK (64-bit arm64-v8a)
+      - name: Build APK (arm64-v8a)
         run: |
+          echo "${{ github.run_id }}" > VERSION
           haxelib run lime build Project.xml android -release -Dfinal -Dmobile -DMOBILE_CONTROLS -Darm64-v8a --app-version="4.0.0-${{ github.run_id }}"
 
-      - name: Upload Android APK Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: androidBuild-arm64
