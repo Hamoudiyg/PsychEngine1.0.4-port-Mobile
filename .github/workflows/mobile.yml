@@ -13,7 +13,8 @@ jobs:
 
     env:
       ANDROID_API: "36"
-      ANDROID_NDK_VERSION: "30.0.16248370"
+      NDK_VERSION: "r27d"
+      NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r27d-linux.zip"
       JAVA_VERSION: "21"
       HAXE_VERSION: "4.3.7"
 
@@ -27,11 +28,9 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Setup Android SDK root
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK & NDK packages
+      - name: Install Android SDK packages (no setup-android trap)
         run: |
+          set -e
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
@@ -40,12 +39,26 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
             "platforms;android-${{ env.ANDROID_API }}" \
-            "build-tools;${{ env.ANDROID_API }}.0.0" \
-            "ndk;${{ env.ANDROID_NDK_VERSION }}"
+            "build-tools;${{ env.ANDROID_API }}.0.0"
 
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/${{ env.ANDROID_NDK_VERSION }}" >> "$GITHUB_ENV"
+
+      - name: Install Android NDK directly (ZIP)
+        run: |
+          set -e
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          NDK_DEST="$SDK_ROOT/ndk/${{ env.NDK_VERSION }}"
+
+          mkdir -p "$SDK_ROOT/ndk"
+          curl -fsSL "${{ env.NDK_ZIP_URL }}" -o /tmp/ndk.zip
+          unzip -q /tmp/ndk.zip -d /tmp/ndk_extract
+          rm -rf "$NDK_DEST"
+          mv /tmp/ndk_extract/android-ndk-* "$NDK_DEST"
+          rm -rf /tmp/ndk.zip /tmp/ndk_extract
+
+          echo "ANDROID_NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
+          echo "NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
 
       - name: Setup Haxe 4.3.7
         uses: krdlab/setup-haxe@master
