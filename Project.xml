@@ -87,7 +87,6 @@
 	<!-- Mobile assets & APK-to-media manifest -->
 	<section if="mobile">
 		<assets path="assets/shared/mobile" rename="shared/mobile" include="*.json,*.png" />
-		<assets path="assets/manifest_media.txt" rename="manifest_media.txt" />
 	</section>
 
 	<section if="TITLE_SCREEN_EASTER_EGG">
