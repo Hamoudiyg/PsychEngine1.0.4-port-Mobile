@@ -1,4 +1,4 @@
-name: Build Android (Mobile)
+name: Build Android (Mobile - Windows)
 
 on:
   push:
@@ -8,122 +8,156 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-build-${{ github.ref }}
+  group: android-build-win-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   buildAndroid:
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
+    runs-on: windows-latest
     env:
       ANDROID_API: "36"
       NDK_VERSION: "r30-lts"
-      NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r30-lts-linux.zip"
+      NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r30-lts-windows.zip"
+      HAXE_VERSION: "4.3.7"
+      TEMURIN_VERSION: "21.0.13+2"
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
 
     steps:
       - uses: actions/checkout@v4.1.7
 
-      - name: Bootstrap Arch Toolchain (JDK 21, Haxe, Neko, SDK, NDK, haxelib)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\haxelib
+            ~\.gradle\caches
+            ~\.gradle\wrapper
+            C:\Android\sdk\ndk\${{ env.NDK_VERSION }}
+          key: win-mobile-${{ env.HAXE_VERSION }}-${{ env.NDK_VERSION }}-${{ hashFiles('setup/mobile.bat', 'setup/mobile.sh', 'Project.xml') }}
+          restore-keys: win-mobile-${{ env.HAXE_VERSION }}-
+
+      - name: Bootstrap (Temurin JDK 21, Haxe, SDK, NDK, Lime)
+        shell: pwsh
         run: |
-          set -euo pipefail
+          $ErrorActionPreference = "Stop"
 
-          pacman -Syu --noconfirm --needed \
-            base-devel git unzip curl tar python \
-            jdk21-openjdk haxe neko
+          # 1) Temurin JDK 21 (مباشر من Adoptium API بدون winget)
+          $jdkDir = "C:\Temurin\jdk-21"
+          if (-not (Test-Path "$jdkDir\bin\javac.exe")) {
+            New-Item -ItemType Directory -Force -Path "C:\Temurin", "$env:TEMP\jdk_x" | Out-Null
+            $jdkZip = "$env:TEMP\temurin21.zip"
+            $apiUrl = "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse"
+            Invoke-WebRequest -Uri $apiUrl -OutFile $jdkZip
+            Expand-Archive -Path $jdkZip -DestinationPath "$env:TEMP\jdk_x" -Force
+            $jdkExtracted = Get-ChildItem "$env:TEMP\jdk_x" -Directory | Select-Object -First 1
+            if (Test-Path $jdkDir) { Remove-Item -Recurse -Force $jdkDir }
+            Move-Item $jdkExtracted.FullName $jdkDir
+            Remove-Item -Recurse -Force $jdkZip, "$env:TEMP\jdk_x" -ErrorAction SilentlyContinue
+          }
 
-          JAVA_HOME="/usr/lib/jvm/java-21-openjdk"
-          [ -d "$JAVA_HOME" ] || JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")"
+          # 2) Haxe 4.3.7 (مع Neko مدمج)
+          $haxeDir = "C:\HaxeToolkit\haxe"
+          if (-not (Test-Path "$haxeDir\haxe.exe")) {
+            New-Item -ItemType Directory -Force -Path "C:\HaxeToolkit", "$env:TEMP\haxe_x" | Out-Null
+            $haxeZip = "$env:TEMP\haxe.zip"
+            Invoke-WebRequest -Uri "https://github.com/HaxeFoundation/haxe/releases/download/$env:HAXE_VERSION/haxe-$env:HAXE_VERSION-win64.zip" -OutFile $haxeZip
+            Expand-Archive -Path $haxeZip -DestinationPath "$env:TEMP\haxe_x" -Force
+            $extracted = Get-ChildItem "$env:TEMP\haxe_x" -Directory | Select-Object -First 1
+            if (Test-Path $haxeDir) { Remove-Item -Recurse -Force $haxeDir }
+            Move-Item $extracted.FullName $haxeDir
+            Remove-Item -Force $haxeZip -ErrorAction SilentlyContinue
+          }
 
-          NEKO_DIR="/usr/lib/neko"
-          [ -d "$NEKO_DIR" ] || NEKO_DIR="/opt/neko"
-          if [ -d "$NEKO_DIR" ]; then
-            echo "$NEKO_DIR" > /etc/ld.so.conf.d/neko.conf
-            ldconfig || true
-          fi
+          # 3) Android SDK & NDK
+          $sdkRoot = if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } elseif ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "C:\Android\sdk" }
+          $sdkMgr = "$sdkRoot\cmdline-tools\latest\bin\sdkmanager.bat"
+          if (-not (Test-Path $sdkMgr)) {
+            New-Item -ItemType Directory -Force -Path "$sdkRoot\cmdline-tools" | Out-Null
+            $cmdZip = "$env:TEMP\cmdtools.zip"
+            Invoke-WebRequest -Uri "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip" -OutFile $cmdZip
+            Expand-Archive -Path $cmdZip -DestinationPath "$sdkRoot\cmdline-tools" -Force
+            if (Test-Path "$sdkRoot\cmdline-tools\cmdline-tools") {
+              Move-Item "$sdkRoot\cmdline-tools\cmdline-tools" "$sdkRoot\cmdline-tools\latest" -Force
+            }
+            Remove-Item -Force $cmdZip -ErrorAction SilentlyContinue
+          }
 
-          # Android SDK command-line tools (إذا لم تكن موجودة داخل الكونتينر)
-          SDK_ROOT="${ANDROID_SDK_ROOT:-/opt/android-sdk}"
-          mkdir -p "$SDK_ROOT/cmdline-tools"
-          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
-            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdtools.zip
-            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
-            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
-            rm -f /tmp/cmdtools.zip
-          fi
+          if (Test-Path $sdkMgr) {
+            "y" | & $sdkMgr --sdk_root="$sdkRoot" --licenses | Out-Null
+            & $sdkMgr --sdk_root="$sdkRoot" "platform-tools" "platforms;android-$env:ANDROID_API" "build-tools;$env:ANDROID_API.0.0"
+          }
 
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
-            "platform-tools" \
-            "platforms;android-${ANDROID_API}" \
-            "build-tools;${ANDROID_API}.0.0"
+          $ndkDest = "$sdkRoot\ndk\$env:NDK_VERSION"
+          if (-not (Test-Path "$ndkDest\toolchains")) {
+            New-Item -ItemType Directory -Force -Path "$sdkRoot\ndk", "$env:TEMP\ndk_x" | Out-Null
+            $ndkZip = "$env:TEMP\ndk.zip"
+            $ndkUrl = $env:NDK_ZIP_URL
+            try { Invoke-WebRequest -Uri $ndkUrl -Method Head | Out-Null }
+            catch {
+              $xml = Invoke-WebRequest -Uri "https://dl.google.com/android/repository/repository2-1.xml" -UseBasicParsing
+              $m = [regex]::Match($xml.Content, 'android-ndk-r(30|29|28|27)[a-z0-9-]*-windows\.zip')
+              if ($m.Success) { $ndkUrl = "https://dl.google.com/android/repository/$($m.Value)" }
+            }
+            Invoke-WebRequest -Uri $ndkUrl -OutFile $ndkZip
+            Expand-Archive -Path $ndkZip -DestinationPath "$env:TEMP\ndk_x" -Force
+            $ndkExtracted = Get-ChildItem "$env:TEMP\ndk_x" -Directory | Where-Object { $_.Name -like "android-ndk-*" } | Select-Object -First 1
+            if (Test-Path $ndkDest) { Remove-Item -Recurse -Force $ndkDest }
+            Move-Item $ndkExtracted.FullName $ndkDest
+            Remove-Item -Recurse -Force $ndkZip, "$env:TEMP\ndk_x" -ErrorAction SilentlyContinue
+          }
 
-          # Android NDK
-          NDK_DEST="$SDK_ROOT/ndk/${NDK_VERSION}"
-          if [ ! -d "$NDK_DEST/toolchains" ]; then
-            mkdir -p "$SDK_ROOT/ndk"
-            URL="$NDK_ZIP_URL"
-            curl -fsSIL "$URL" >/dev/null 2>&1 || URL="$(curl -fsSL https://dl.google.com/android/repository/repository2-1.xml | grep -oE 'android-ndk-r(30|29|28|27)[a-z0-9-]*-linux\.zip' | head -n 1 | sed 's|^|https://dl.google.com/android/repository/|')"
-            curl -fsSL "$URL" -o /tmp/ndk.zip
-            unzip -q /tmp/ndk.zip -d /tmp/ndk_extract
-            rm -rf "$NDK_DEST"
-            mv /tmp/ndk_extract/android-ndk-* "$NDK_DEST"
-            rm -rf /tmp/ndk.zip /tmp/ndk_extract
-          fi
+          # 4) haxelib + mobile setup + format + hxcpp
+          New-Item -ItemType Directory -Force -Path "C:\haxelib" | Out-Null
+          & "$haxeDir\haxelib.exe" setup "C:\haxelib" | Out-Null
 
-          # Haxelib + mobile.sh + format + hxcpp CLI
-          mkdir -p "$HOME/haxelib"
-          haxelib setup "$HOME/haxelib" >/dev/null
+          if (Test-Path ".\setup\mobile.bat") { cmd /c "call setup\mobile.bat" }
+          elseif (Test-Path ".\setup\mobile.sh") {
+            $bash = "C:\Program Files\Git\bin\bash.exe"
+            if (Test-Path $bash) { & $bash -lc "sh ./setup/mobile.sh" }
+          }
+          & "$haxeDir\haxelib.exe" install format --skip-dependencies
 
-          chmod +x ./setup/mobile.sh
-          (sh ./setup/mobile.sh) || true
-          haxelib install format --skip-dependencies || true
+          $hxcppPath = & "$haxeDir\haxelib.exe" path hxcpp 2>$null | Select-Object -First 1
+          if ($hxcppPath -and (Test-Path "$hxcppPath\tools\hxcpp\compile.hxml")) {
+            Push-Location "$hxcppPath\tools\hxcpp"
+            & "$haxeDir\haxe.exe" compile.hxml
+            Pop-Location
+          }
 
-          HXCPP_DIR="$(haxelib path hxcpp 2>/dev/null | grep -E 'hxcpp' | head -n 1 || true)"
-          if [ -n "$HXCPP_DIR" ] && [ -d "$HXCPP_DIR/tools/hxcpp" ]; then
-            (cd "$HXCPP_DIR/tools/hxcpp" && haxe compile.hxml)
-          fi
+          # 5) Lime config + SScript + VERSION
+          $limeDir = Join-Path $env:USERPROFILE ".lime"
+          New-Item -ItemType Directory -Force -Path $limeDir | Out-Null
+          @"
+<config>
+  <section id="android">
+    <set name="sdk" value="$sdkRoot" />
+    <set name="ndk" value="$ndkDest" />
+    <set name="java" value="$jdkDir" />
+    <set name="apache-ant" value="" />
+  </section>
+</config>
+"@ | Set-Content -Path (Join-Path $limeDir "config.xml") -Encoding UTF8
 
-          # إعداد Lime لأندرويد + SScript
-          mkdir -p "$HOME/.lime"
-          python3 - <<PY
-          import os
-          cfg = os.path.expanduser("~/.lime/config.xml")
-          xml = f"""<config>
-            <section id="android">
-              <set name="sdk" value="{SDK_ROOT}" />
-              <set name="ndk" value="{NDK_DEST}" />
-              <set name="java" value="{JAVA_HOME}" />
-              <set name="apache-ant" value="" />
-            </section>
-          </config>
-          """
-          with open(cfg, "w", encoding="utf-8") as f:
-              f.write(xml)
-          PY
+          & "$haxeDir\haxelib.exe" run lime config ANDROID_SDK "$sdkRoot"
+          & "$haxeDir\haxelib.exe" run lime config ANDROID_NDK "$ndkDest"
+          & "$haxeDir\haxelib.exe" run lime config JAVA_HOME "$jdkDir"
 
-          haxelib run lime config ANDROID_SDK "$SDK_ROOT"
-          haxelib run lime config ANDROID_NDK "$NDK_DEST"
-          haxelib run lime config JAVA_HOME "$JAVA_HOME"
+          Add-Content -Path (Join-Path $env:USERPROFILE "settings.cocoa") -Value "oy9:showMacroty8:loopCosti25y10:includeAllfg"
+          Set-Content -Path "VERSION" -Value "${{ github.run_id }}" -NoNewline
 
-          echo 'oy9:showMacroty8:loopCosti25y10:includeAllfg' >> "$HOME/settings.cocoa"
-          echo "${{ github.run_id }}" > VERSION
+          @(
+            "JAVA_HOME=$jdkDir"
+            "ANDROID_HOME=$sdkRoot"
+            "ANDROID_SDK_ROOT=$sdkRoot"
+            "ANDROID_NDK_ROOT=$ndkDest"
+            "NDK_ROOT=$ndkDest"
+            "HAXE_STD_PATH=$haxeDir\std"
+          ) | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-          {
-            echo "JAVA_HOME=$JAVA_HOME"
-            echo "ANDROID_HOME=$SDK_ROOT"
-            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
-            echo "ANDROID_NDK_ROOT=$NDK_DEST"
-            echo "NDK_ROOT=$NDK_DEST"
-            echo "NEKOPATH=$NEKO_DIR"
-            echo "LD_LIBRARY_PATH=$NEKO_DIR:${LD_LIBRARY_PATH:-}"
-            echo "PATH=$JAVA_HOME/bin:$SDK_ROOT/platform-tools:$PATH"
-          } >> "$GITHUB_ENV"
+          "$haxeDir", "$sdkRoot\platform-tools", "$jdkDir\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Compile Android APK (arm64-v8a)
-        run: haxelib run lime build Project.xml android -release -Dfinal -Dmobile -DMOBILE_CONTROLS -Darm64-v8a --app-version="4.0.0-${{ github.run_id }}"
+        shell: cmd
+        run: haxelib run lime build Project.xml android -release -Dfinal -Dmobile -DMOBILE_CONTROLS -Darm64-v8a --app-version="4.0.0-%GITHUB_RUN_ID%"
 
       - uses: actions/upload-artifact@v4.3.4
         if: always()
