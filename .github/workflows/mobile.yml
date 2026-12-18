@@ -29,12 +29,17 @@ jobs:
 
       - name: Setup Android SDK (API 36) & NDK r30 LTS
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-${{ env.ANDROID_API }}
-            build-tools;${{ env.ANDROID_API }}.0.0
-            ndk;${{ env.ANDROID_NDK_VERSION }}
+
+      - name: Install Android SDK & NDK packages
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="/usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-${{ env.ANDROID_API }}" \
+            "build-tools;${{ env.ANDROID_API }}.0.0" \
+            "ndk;${{ env.ANDROID_NDK_VERSION }}"
 
       - name: Export Android Environment Variables
         run: |
