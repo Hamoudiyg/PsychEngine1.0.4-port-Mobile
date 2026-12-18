@@ -1,0 +1,5 @@
+git fetch upstream --prune
+git checkout main # أو اسم الفرع الأساسي لديك
+git reset --hard upstream/main
+git clean -fd
+git push origin --force main
