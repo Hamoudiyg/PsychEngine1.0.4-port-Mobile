@@ -39,12 +39,14 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq openjdk-21-jdk unzip curl
 
-          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")"
+          JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
+          [ -d "$JAVA_HOME" ] || JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")"
+
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           NDK_ROOT="$SDK_ROOT/ndk/$NDK_VERSION"
 
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="/usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager"
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-$ANDROID_API" "build-tools;$ANDROID_API.0.0"
 
@@ -58,11 +60,22 @@ jobs:
             rm -rf /tmp/ndk.zip /tmp/ndk_x
           fi
 
-          if ! haxe -version 2>/dev/null | grep -q "^${HAXE_VERSION}"; then
+          HAXE_DIR="/opt/haxe-${HAXE_VERSION}"
+          if [ ! -x "$HAXE_DIR/haxe" ] || [ ! -x "$HAXE_DIR/haxelib" ]; then
+            rm -rf "$HAXE_DIR" /tmp/haxe_x
+            mkdir -p "$HAXE_DIR" /tmp/haxe_x
             curl -fsSL "https://github.com/HaxeFoundation/haxe/releases/download/${HAXE_VERSION}/haxe-${HAXE_VERSION}-linux64.tar.gz" -o /tmp/haxe.tar.gz
-            sudo tar -xzf /tmp/haxe.tar.gz -C /usr/local --strip-components=1
-            rm -f /tmp/haxe.tar.gz
+            tar -xzf /tmp/haxe.tar.gz -C /tmp/haxe_x
+            mv /tmp/haxe_x/haxe_*/* "$HAXE_DIR/"
+            rm -rf /tmp/haxe.tar.gz /tmp/haxe_x
           fi
+
+          sudo ln -sf "$HAXE_DIR/haxe" /usr/local/bin/haxe
+          sudo ln -sf "$HAXE_DIR/haxelib" /usr/local/bin/haxelib
+          [ -x "$HAXE_DIR/neko" ] && sudo ln -sf "$HAXE_DIR/neko" /usr/local/bin/neko || true
+
+          mkdir -p "$HOME/haxelib"
+          "$HAXE_DIR/haxelib" setup "$HOME/haxelib" >/dev/null
 
           {
             echo "JAVA_HOME=$JAVA_HOME"
@@ -70,7 +83,9 @@ jobs:
             echo "ANDROID_SDK_ROOT=$SDK_ROOT"
             echo "ANDROID_NDK_ROOT=$NDK_ROOT"
             echo "NDK_ROOT=$NDK_ROOT"
-            echo "PATH=$JAVA_HOME/bin:$SDK_ROOT/platform-tools:$PATH"
+            echo "HAXE_STD_PATH=$HAXE_DIR/std"
+            echo "NEKOPATH=$HAXE_DIR"
+            echo "PATH=$HAXE_DIR:$JAVA_HOME/bin:$SDK_ROOT/platform-tools:$PATH"
           } >> "$GITHUB_ENV"
 
       - name: Setup Project Libs & Lime Config
