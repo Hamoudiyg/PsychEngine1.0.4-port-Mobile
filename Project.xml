@@ -23,6 +23,20 @@
 	<set name="ANDROID_ARCH" value="arm64-v8a" if="android" />
 	<config:android minimum-sdk-version="24" target-sdk-version="36" />
 
+	<!-- ______________________ Gradle / Android Build Settings ______________________ -->
+
+	<section if="android">
+		<set name="ANDROID_GRADLE_PLUGIN" value="8.7.3" />
+		<set name="ANDROID_GRADLE_VERSION" value="8.10.2" />
+		<set name="ANDROID_COMPILE_SDK_VERSION" value="36" />
+		<set name="ANDROID_TARGET_SDK_VERSION" value="36" />
+		<set name="ANDROID_MIN_SDK_VERSION" value="24" />
+		<set name="ANDROID_BUILD_TOOLS_VERSION" value="36.0.0" />
+		<set name="ANDROID_NDK_VERSION" value="r30-lts" />
+		<set name="GRADLE_OPTS" value="-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g" />
+		<config:android gradle-version="8.10.2" gradle-plugin="8.7.3" />
+	</section>
+
 	<!-- ______________________ PSYCH ENGINE CUSTOMIZATION ______________________ -->
 
 	<define name="MODS_ALLOWED" if="desktop || android" />
