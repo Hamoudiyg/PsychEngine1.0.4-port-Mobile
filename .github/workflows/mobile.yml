@@ -44,18 +44,39 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
 
-      - name: Install Android NDK directly (ZIP)
+      - name: Install Android NDK (auto-resolve or fallback)
         run: |
           set -e
           SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
-          NDK_DEST="$SDK_ROOT/ndk/${{ env.NDK_VERSION }}"
-
           mkdir -p "$SDK_ROOT/ndk"
-          curl -fsSL "${{ env.NDK_ZIP_URL }}" -o /tmp/ndk.zip
-          unzip -q /tmp/ndk.zip -d /tmp/ndk_extract
-          rm -rf "$NDK_DEST"
-          mv /tmp/ndk_extract/android-ndk-* "$NDK_DEST"
-          rm -rf /tmp/ndk.zip /tmp/ndk_extract
+
+          RESOLVED_URL=""
+          if [ -n "${NDK_ZIP_URL:-}" ] && curl -fsSIL "$NDK_ZIP_URL" >/dev/null 2>&1; then
+            RESOLVED_URL="$NDK_ZIP_URL"
+          else
+            XML_URL="https://dl.google.com/android/repository/repository2-1.xml"
+            RESOLVED_URL="$(curl -fsSL "$XML_URL" | grep -oE 'android-ndk-r(30|29|28|27)[a-z0-9-]*-linux\.zip' | head -n 1 | sed 's|^|https://dl.google.com/android/repository/|')"
+          fi
+
+          if [ -n "$RESOLVED_URL" ]; then
+            echo "Downloading NDK from: $RESOLVED_URL"
+            curl -fsSL "$RESOLVED_URL" -o /tmp/ndk.zip
+            unzip -q /tmp/ndk.zip -d /tmp/ndk_extract
+            NDK_DIR_NAME="$(basename "$RESOLVED_URL" -linux.zip)"
+            NDK_DEST="$SDK_ROOT/ndk/${NDK_VERSION:-$NDK_DIR_NAME}"
+            rm -rf "$NDK_DEST"
+            mv /tmp/ndk_extract/android-ndk-* "$NDK_DEST"
+            rm -rf /tmp/ndk.zip /tmp/ndk_extract
+          else
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+            [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+            PKG="$("$SDKMANAGER" --sdk_root="$SDK_ROOT" --list 2>/dev/null | grep -oE 'ndk;[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)"
+            [ -n "$PKG" ] || PKG="ndk;27.2.12479018"
+            echo "Installing via sdkmanager: $PKG"
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "$PKG"
+            NDK_DEST="$SDK_ROOT/ndk/${PKG#ndk;}"
+          fi
 
           echo "ANDROID_NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
           echo "NDK_ROOT=$NDK_DEST" >> "$GITHUB_ENV"
