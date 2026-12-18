@@ -7,70 +7,61 @@ on:
     branches: [ main, experimental ]
   workflow_dispatch:
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   buildAndroid:
     runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
     env:
       ANDROID_API: "36"
       NDK_VERSION: "r30-lts"
       NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r30-lts-linux.zip"
-      HAXE_VERSION: "4.3.7"
-      NEKO_VERSION: "2.4.1"
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g"
 
     steps:
       - uses: actions/checkout@v4.1.7
 
-      - name: Auto Bootstrap (JDK 21, Neko, Haxe, SDK, NDK, haxelib, Lime)
+      - name: Bootstrap Arch Toolchain (JDK 21, Haxe, Neko, SDK, NDK, haxelib)
         run: |
           set -euo pipefail
 
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq openjdk-21-jdk unzip curl tar libgc1 libpcre3 libmbedtls14 libvlc-dev libvlccore-dev
+          pacman -Syu --noconfirm --needed \
+            base-devel git unzip curl tar python \
+            jdk21-openjdk haxe neko
 
-          JAVA_HOME="/usr/lib/jvm/java-21-openjdk-amd64"
+          JAVA_HOME="/usr/lib/jvm/java-21-openjdk"
           [ -d "$JAVA_HOME" ] || JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(which javac)")")")"
 
-          # 1) Neko (يوفر libneko.so.2 و std.ndll لـ haxelib)
-          NEKO_DIR="/opt/neko-${NEKO_VERSION}"
-          if [ ! -f "$NEKO_DIR/std.ndll" ]; then
-            rm -rf "$NEKO_DIR" /tmp/neko_x
-            mkdir -p "$NEKO_DIR" /tmp/neko_x
-            curl -fsSL "https://github.com/HaxeFoundation/neko/releases/download/v2-4-1/neko-2.4.1-linux64.tar.gz" -o /tmp/neko.tar.gz || \
-            curl -fsSL "https://github.com/HaxeFoundation/neko/releases/download/v2-4-0/neko-2.4.0-linux64.tar.gz" -o /tmp/neko.tar.gz
-            tar -xzf /tmp/neko.tar.gz -C /tmp/neko_x
-            mv /tmp/neko_x/neko_*/* "$NEKO_DIR/"
-            rm -rf /tmp/neko.tar.gz /tmp/neko_x
+          NEKO_DIR="/usr/lib/neko"
+          [ -d "$NEKO_DIR" ] || NEKO_DIR="/opt/neko"
+          if [ -d "$NEKO_DIR" ]; then
+            echo "$NEKO_DIR" > /etc/ld.so.conf.d/neko.conf
+            ldconfig || true
           fi
-          [ -e "$NEKO_DIR/libneko.so.2" ] || ln -sf "$NEKO_DIR/libneko.so" "$NEKO_DIR/libneko.so.2"
-          echo "$NEKO_DIR" | sudo tee /etc/ld.so.conf.d/neko.conf >/dev/null
-          sudo ldconfig
 
-          # 2) Haxe 4.3.7
-          HAXE_DIR="/opt/haxe-${HAXE_VERSION}"
-          if [ ! -x "$HAXE_DIR/haxe" ]; then
-            rm -rf "$HAXE_DIR" /tmp/haxe_x
-            mkdir -p "$HAXE_DIR" /tmp/haxe_x
-            curl -fsSL "https://github.com/HaxeFoundation/haxe/releases/download/${HAXE_VERSION}/haxe-${HAXE_VERSION}-linux64.tar.gz" -o /tmp/haxe.tar.gz
-            tar -xzf /tmp/haxe.tar.gz -C /tmp/haxe_x
-            mv /tmp/haxe_x/haxe_*/* "$HAXE_DIR/"
-            rm -rf /tmp/haxe.tar.gz /tmp/haxe_x
+          # Android SDK command-line tools (إذا لم تكن موجودة داخل الكونتينر)
+          SDK_ROOT="${ANDROID_SDK_ROOT:-/opt/android-sdk}"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdtools.zip
+            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
+            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            rm -f /tmp/cmdtools.zip
           fi
-          sudo ln -sf "$HAXE_DIR/haxe" /usr/local/bin/haxe
-          sudo ln -sf "$HAXE_DIR/haxelib" /usr/local/bin/haxelib
-          sudo ln -sf "$NEKO_DIR/neko" /usr/local/bin/neko
 
-          # 3) Android SDK & NDK
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          NDK_DEST="$SDK_ROOT/ndk/$NDK_VERSION"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          [ -x "$SDKMANAGER" ] || SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-${ANDROID_API}" \
+            "build-tools;${ANDROID_API}.0.0"
 
-          if [ -x "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-$ANDROID_API" "build-tools;$ANDROID_API.0.0"
-          fi
-
+          # Android NDK
+          NDK_DEST="$SDK_ROOT/ndk/${NDK_VERSION}"
           if [ ! -d "$NDK_DEST/toolchains" ]; then
             mkdir -p "$SDK_ROOT/ndk"
             URL="$NDK_ZIP_URL"
@@ -82,20 +73,20 @@ jobs:
             rm -rf /tmp/ndk.zip /tmp/ndk_extract
           fi
 
-          # 4) haxelib + mobile.sh + format + hxcpp CLI
+          # Haxelib + mobile.sh + format + hxcpp CLI
           mkdir -p "$HOME/haxelib"
-          NEKOPATH="$NEKO_DIR" LD_LIBRARY_PATH="$NEKO_DIR:${LD_LIBRARY_PATH:-}" "$HAXE_DIR/haxelib" setup "$HOME/haxelib" >/dev/null
+          haxelib setup "$HOME/haxelib" >/dev/null
 
           chmod +x ./setup/mobile.sh
-          (NEKOPATH="$NEKO_DIR" LD_LIBRARY_PATH="$NEKO_DIR:${LD_LIBRARY_PATH:-}" sh ./setup/mobile.sh) || true
-          NEKOPATH="$NEKO_DIR" LD_LIBRARY_PATH="$NEKO_DIR:${LD_LIBRARY_PATH:-}" haxelib install format --skip-dependencies || true
+          (sh ./setup/mobile.sh) || true
+          haxelib install format --skip-dependencies || true
 
-          HXCPP_DIR="$(NEKOPATH="$NEKO_DIR" LD_LIBRARY_PATH="$NEKO_DIR:${LD_LIBRARY_PATH:-}" haxelib path hxcpp | grep -E 'hxcpp' | head -n 1 || true)"
-          if [ -d "$HXCPP_DIR/tools/hxcpp" ]; then
-            (cd "$HXCPP_DIR/tools/hxcpp" && HAXE_STD_PATH="$HAXE_DIR/std" haxe compile.hxml)
+          HXCPP_DIR="$(haxelib path hxcpp 2>/dev/null | grep -E 'hxcpp' | head -n 1 || true)"
+          if [ -n "$HXCPP_DIR" ] && [ -d "$HXCPP_DIR/tools/hxcpp" ]; then
+            (cd "$HXCPP_DIR/tools/hxcpp" && haxe compile.hxml)
           fi
 
-          # 5) إعداد Lime لأندرويد + SScript
+          # إعداد Lime لأندرويد + SScript
           mkdir -p "$HOME/.lime"
           python3 - <<PY
           import os
@@ -113,9 +104,9 @@ jobs:
               f.write(xml)
           PY
 
-          NEKOPATH="$NEKO_DIR" LD_LIBRARY_PATH="$NEKO_DIR:${LD_LIBRARY_PATH:-}" haxelib run lime config ANDROID_SDK "$SDK_ROOT"
-          NEKOPATH="$NEKO_DIR" LD_LIBRARY_PATH="$NEKO_DIR:${LD_LIBRARY_PATH:-}" haxelib run lime config ANDROID_NDK "$NDK_DEST"
-          NEKOPATH="$NEKO_DIR" LD_LIBRARY_PATH="$NEKO_DIR:${LD_LIBRARY_PATH:-}" haxelib run lime config JAVA_HOME "$JAVA_HOME"
+          haxelib run lime config ANDROID_SDK "$SDK_ROOT"
+          haxelib run lime config ANDROID_NDK "$NDK_DEST"
+          haxelib run lime config JAVA_HOME "$JAVA_HOME"
 
           echo 'oy9:showMacroty8:loopCosti25y10:includeAllfg' >> "$HOME/settings.cocoa"
           echo "${{ github.run_id }}" > VERSION
@@ -126,10 +117,9 @@ jobs:
             echo "ANDROID_SDK_ROOT=$SDK_ROOT"
             echo "ANDROID_NDK_ROOT=$NDK_DEST"
             echo "NDK_ROOT=$NDK_DEST"
-            echo "HAXE_STD_PATH=$HAXE_DIR/std"
             echo "NEKOPATH=$NEKO_DIR"
             echo "LD_LIBRARY_PATH=$NEKO_DIR:${LD_LIBRARY_PATH:-}"
-            echo "PATH=$HAXE_DIR:$NEKO_DIR:$JAVA_HOME/bin:$SDK_ROOT/platform-tools:$PATH"
+            echo "PATH=$JAVA_HOME/bin:$SDK_ROOT/platform-tools:$PATH"
           } >> "$GITHUB_ENV"
 
       - name: Compile Android APK (arm64-v8a)
