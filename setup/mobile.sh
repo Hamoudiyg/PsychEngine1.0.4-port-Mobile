@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-# Mobile (Android) setup for Psych Engine 1.0.4 - Haxe 4.3.x + 64-bit hxcpp
+# Mobile (Android) setup for Psych Engine 1.0.4 - Haxe 4.3.7 + 64-bit hxcpp
 
 cd ..
 mkdir -p "$HOME/haxelib"
@@ -14,7 +14,8 @@ for lib in \
   "hscript-iris 1.1.3" \
   "tjson 1.4.0" \
   "lime 8.1.2" \
-  "openfl 9.3.3"
+  "openfl 9.3.3" \
+  "hxvlc 2.0.1"
 do
   haxelib install $lib --skip-dependencies
 done
@@ -25,6 +26,7 @@ haxelib set flixel 5.6.1
 haxelib set flixel-addons 3.2.2
 haxelib set flixel-tools 1.5.1
 haxelib set tjson 1.4.0
+haxelib set hxvlc 2.0.1
 
 # 2. Git libraries
 haxelib git flxanimate https://github.com/Dot-Stuff/flxanimate 768740a56b26aa0c072720e0d1236b94afe68e3e

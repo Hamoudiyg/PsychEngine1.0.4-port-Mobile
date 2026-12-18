@@ -17,6 +17,7 @@ for %%L in (
     "tjson 1.4.0"
     "lime 8.1.2"
     "openfl 9.3.3"
+    "hxvlc 2.0.1"
 ) do (
     call haxelib install %%~L --skip-dependencies
 )
@@ -27,6 +28,7 @@ call haxelib set flixel 5.6.1
 call haxelib set flixel-addons 3.2.2
 call haxelib set flixel-tools 1.5.1
 call haxelib set tjson 1.4.0
+call haxelib set hxvlc 2.0.1
 
 REM 2. Git libraries
 call haxelib git flxanimate https://github.com/Dot-Stuff/flxanimate 768740a56b26aa0c072720e0d1236b94afe68e3e

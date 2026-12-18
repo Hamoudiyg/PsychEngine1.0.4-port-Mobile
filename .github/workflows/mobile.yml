@@ -13,8 +13,8 @@ jobs:
 
     env:
       ANDROID_API: "36"
-      NDK_VERSION: "r27d"
-      NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r27d-linux.zip"
+      NDK_VERSION: "r30-lts"
+      NDK_ZIP_URL: "https://dl.google.com/android/repository/android-ndk-r30-lts-linux.zip"
       JAVA_VERSION: "21"
       HAXE_VERSION: "4.3.7"
 
