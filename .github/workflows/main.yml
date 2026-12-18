@@ -15,7 +15,7 @@ jobs:
 
       - uses: krdlab/setup-haxe@master
         with:
-          haxe-version: 4.3.4
+          haxe-version: 4.3.7
 
       - name: Install Haxelib & Build hxcpp CLI
         run: |
@@ -52,7 +52,7 @@ jobs:
 
       - uses: krdlab/setup-haxe@master
         with:
-          haxe-version: 4.3.4
+          haxe-version: 4.3.7
 
       - name: Install Haxelib & Build hxcpp CLI
         shell: cmd
@@ -91,7 +91,7 @@ jobs:
 
       - uses: krdlab/setup-haxe@master
         with:
-          haxe-version: 4.3.4
+          haxe-version: 4.3.7
 
       - name: Install Haxelib & Build hxcpp CLI
         run: |
