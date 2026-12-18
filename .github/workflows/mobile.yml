@@ -96,8 +96,18 @@ jobs:
 
       - name: Compile Android APK (64-bit arm64-v8a)
         run: |
+          set -e
           haxelib run lime config ANDROID_SDK "$ANDROID_SDK_ROOT"
           haxelib run lime config ANDROID_NDK "$ANDROID_NDK_ROOT"
+          haxelib run lime config JAVA_HOME "$JAVA_HOME"
+
+          if [ ! -f "$HOME/.lime/config.xml" ]; then
+            printf '\n\n\n\n' | haxelib run lime setup android || true
+            haxelib run lime config ANDROID_SDK "$ANDROID_SDK_ROOT"
+            haxelib run lime config ANDROID_NDK "$ANDROID_NDK_ROOT"
+            haxelib run lime config JAVA_HOME "$JAVA_HOME"
+          fi
+
           haxelib run lime build Project.xml android -release -Dfinal -Dmobile -DMOBILE_CONTROLS -Darm64-v8a --app-version="4.0.0-${{ github.run_id }}"
 
       - name: Upload Android APK Artifact
